@@ -1,0 +1,204 @@
+"""室友帳本 —— Streamlit 介面層。執行：streamlit run app.py"""
+from datetime import date
+
+import pandas as pd
+import streamlit as st
+
+import calc
+import db
+import export
+
+st.set_page_config(page_title="室友帳本", page_icon="🏠", layout="wide")
+conn = db.get_conn()
+db.init_db(conn)
+
+PAGES = ["成員設定", "電費計算", "歷史帳單", "輪值表", "採買清單"]
+
+# ---------- 側邊欄：選租屋處與頁面 ----------
+st.sidebar.title("🏠 室友帳本")
+houses = db.get_houses(conn)
+if houses:
+    house = st.sidebar.selectbox("租屋處", houses, format_func=lambda h: h["name"])
+else:
+    house = None
+page = st.sidebar.radio("頁面", PAGES)
+
+with st.sidebar.expander("新增租屋處", expanded=not houses):
+    new_house = st.text_input("租屋處名稱", key="new_house")
+    if st.button("建立"):
+        try:
+            db.add_house(conn, new_house)
+            st.rerun()
+        except Exception as e:  # 名稱空白或重複
+            st.error(f"無法建立：{e}")
+
+if house is None:
+    st.info("請先在左側建立租屋處。")
+    st.stop()
+
+hid = house["id"]
+members = db.get_members(conn, hid)
+names = [m["name"] for m in members]
+id_of = {m["name"]: m["id"] for m in members}
+
+
+# ---------- 成員設定 (F1) ----------
+if page == "成員設定":
+    st.header("成員設定")
+    if members:
+        st.dataframe(pd.DataFrame([{"姓名": m["name"], "入住日": m["move_in"],
+                                    "搬出日": m["move_out"] or "（仍居住）"} for m in members]),
+                     hide_index=True, width="stretch")
+    st.subheader("新增成員")
+    with st.form("add_member", clear_on_submit=True):
+        c1, c2, c3 = st.columns(3)
+        name = c1.text_input("姓名")
+        move_in = c2.date_input("入住日", value=date.today())
+        has_out = c3.checkbox("已有搬出日")
+        move_out = c3.date_input("搬出日", value=date.today(), disabled=not has_out)
+        if st.form_submit_button("新增"):
+            try:
+                db.add_member(conn, hid, name, move_in, move_out if has_out else None)
+                st.rerun()
+            except Exception as e:
+                st.error(f"無法新增：{e}")
+
+
+# ---------- 電費計算 (F2, F3) ----------
+elif page == "電費計算":
+    st.header("電費計算")
+    if not members:
+        st.warning("請先到「成員設定」新增成員。")
+        st.stop()
+
+    c1, c2, c3, c4 = st.columns([2, 2, 2, 2])
+    total = c1.number_input("帳單金額（元）", min_value=0, step=100, value=0)
+    start = c2.date_input("期間開始", value=date.today().replace(day=1))
+    end = c3.date_input("期間結束", value=date.today())
+    rule = c4.selectbox("分攤規則", list(calc.RULES), format_func=calc.RULES.get)
+
+    basis_df = None
+    if rule != "equal":
+        label = "入住天數" if rule == "days" else "電表度數"
+        try:
+            default = [calc.days_in_period(m["move_in"], m["move_out"], start, end) if rule == "days" else 0.0
+                       for m in members]
+        except calc.CalcError as e:
+            st.error(str(e))
+            st.stop()
+        st.caption(f"{label}可直接修改；入住天數預設依成員的入住／搬出日自動帶入。")
+        basis_df = st.data_editor(
+            pd.DataFrame({"姓名": names, label: default}), hide_index=True, disabled=["姓名"],
+            key=f"basis_{hid}_{rule}_{start}_{end}", width="stretch")
+
+    pending = db.get_purchases(conn, hid, unsettled_only=True)
+    use_purchases = False
+    if pending:
+        use_purchases = st.checkbox(f"併入未結算的採買（{len(pending)} 筆，共 {sum(p['price'] for p in pending)} 元）", value=True)
+
+    if st.button("計算", type="primary"):
+        try:
+            weights = None if basis_df is None else dict(zip(basis_df["姓名"], basis_df.iloc[:, 1]))
+            amounts = calc.calc_split(total, names, rule, weights)
+            adjust = calc.purchase_adjustment(names, [(p["buyer"], p["price"]) for p in pending]) \
+                if use_purchases else {n: 0 for n in names}
+            st.session_state["result"] = {
+                "hid": hid, "start": start, "end": end, "total": int(total), "rule": rule,
+                "use_purchases": use_purchases,
+                "rows": [{"name": n, "basis": None if weights is None else float(weights[n]),
+                          "amount": amounts[n], "adjust": adjust[n], "paid": 0} for n in names]}
+        except calc.CalcError as e:
+            st.session_state.pop("result", None)
+            st.error(f"無法計算：{e}")
+
+    res = st.session_state.get("result")
+    if res and res["hid"] == hid:
+        bill = {"rule": res["rule"], "period_start": res["start"], "period_end": res["end"], "total": res["total"]}
+        st.subheader("對帳明細")
+        st.caption(export.statement_caption(bill))
+        st.dataframe(export.make_statement(bill, res["rows"]), hide_index=True, width="stretch")
+        if st.button("儲存本期紀錄"):
+            rows = [{"member_id": id_of[r["name"]], **{k: r[k] for k in ("basis", "amount", "adjust")}}
+                    for r in res["rows"]]
+            db.save_bill(conn, hid, res["start"], res["end"], res["total"], res["rule"], rows,
+                         settle_purchases=res["use_purchases"])
+            st.session_state.pop("result")
+            st.success("已儲存，可到「歷史帳單」查看與標記收款。")
+
+
+# ---------- 歷史帳單 (F4, F7) ----------
+elif page == "歷史帳單":
+    st.header("歷史帳單")
+    bills = db.get_bills(conn, hid)
+    if not bills:
+        st.info("還沒有帳單紀錄。")
+        st.stop()
+    bill = st.selectbox("選擇期別", bills, format_func=lambda b: f"{b['period_start']} ～ {b['period_end']}（{b['total']} 元）")
+    shares = db.get_shares(conn, bill["id"])
+    st.caption(export.statement_caption(bill))
+
+    edit = pd.DataFrame([{"id": s["id"], "姓名": s["name"], "應付": s["amount"] + s["adjust"],
+                          "已付": bool(s["paid"])} for s in shares])
+    edited = st.data_editor(edit, hide_index=True, column_config={"id": None},
+                            disabled=["姓名", "應付"], key=f"paid_{bill['id']}", width="stretch")
+    if st.button("儲存收款狀態"):
+        for _, r in edited.iterrows():
+            db.mark_paid(conn, int(r["id"]), bool(r["已付"]))
+        st.success("已更新")
+        st.rerun()
+
+    unpaid = [s["name"] for s in shares if not s["paid"]]
+    st.write("**未收款：** " + ("、".join(unpaid) if unpaid else "全部已收齊 ✅"))
+    st.download_button("下載 CSV", export.to_csv(export.make_statement(bill, shares)),
+                       file_name=f"bill_{bill['period_start']}.csv", mime="text/csv")
+
+
+# ---------- 輪值表 (F5) ----------
+elif page == "輪值表":
+    st.header("輪值表")
+    if not members:
+        st.warning("請先到「成員設定」新增成員。")
+        st.stop()
+    week = db.monday_of(date.today())
+    items = [i for i in st.text_input("輪值項目（用逗號分隔）", "廚房,垃圾").replace("，", ",").split(",")]
+    if st.button("產生本週輪值"):
+        db.generate_week_chores(conn, hid, week, items)
+    chores = db.get_chores(conn, hid, week)
+    st.subheader(f"本週（{week} 起）")
+    for c in chores:
+        a, b = st.columns([4, 1])
+        a.write(f"{'✅' if c['done'] else '⬜'} **{c['item']}** —— {c['name']}")
+        if not c["done"] and b.button("完成", key=f"done_{c['id']}"):
+            db.mark_chore_done(conn, c["id"])
+            st.rerun()
+    if not chores:
+        st.caption("本週尚未產生輪值。")
+    late = db.overdue_chores(conn, hid, date.today())
+    if late:
+        st.subheader("⚠️ 逾期未完成")
+        for c in late:
+            st.markdown(f":red[{c['week_start']} 週　{c['item']} —— {c['name']}]")
+
+
+# ---------- 採買清單 (F6) ----------
+elif page == "採買清單":
+    st.header("採買清單")
+    if not members:
+        st.warning("請先到「成員設定」新增成員。")
+        st.stop()
+    with st.form("add_purchase", clear_on_submit=True):
+        c1, c2, c3 = st.columns(3)
+        item = c1.text_input("品項")
+        buyer = c2.selectbox("代買人", names)
+        price = c3.number_input("金額（元）", min_value=0, step=10)
+        if st.form_submit_button("新增"):
+            try:
+                db.add_purchase(conn, hid, item, id_of[buyer], price)
+                st.rerun()
+            except Exception as e:
+                st.error(f"無法新增：{e}")
+    purchases = db.get_purchases(conn, hid)
+    if purchases:
+        st.dataframe(pd.DataFrame([{"品項": p["item"], "代買人": p["buyer"], "金額": p["price"],
+                                    "狀態": "已併入帳單" if p["bill_id"] else "未結算"} for p in purchases]),
+                     hide_index=True, width="stretch")
