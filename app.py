@@ -47,18 +47,17 @@ if page == "成員設定":
     st.header("成員設定")
     if members:
         st.dataframe(pd.DataFrame([{"姓名": m["name"], "入住日": m["move_in"],
-                                    "搬出日": m["move_out"] or "（仍居住）"} for m in members]),
+                                    "搬出日": str(m["move_out"]) if m["move_out"] else "（仍居住）"} for m in members]),
                      hide_index=True, width="stretch")
     st.subheader("新增成員")
     with st.form("add_member", clear_on_submit=True):
         c1, c2, c3 = st.columns(3)
         name = c1.text_input("姓名")
         move_in = c2.date_input("入住日", value=date.today())
-        has_out = c3.checkbox("已有搬出日")
-        move_out = c3.date_input("搬出日", value=date.today(), disabled=not has_out)
+        move_out = c3.date_input("搬出日（沒有就留空）", value=None)
         if st.form_submit_button("新增"):
             try:
-                db.add_member(conn, hid, name, move_in, move_out if has_out else None)
+                db.add_member(conn, hid, name, move_in, move_out)
                 st.rerun()
             except Exception as e:
                 st.error(f"無法新增：{e}")
