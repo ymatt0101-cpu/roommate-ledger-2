@@ -8,24 +8,36 @@ import streamlit as st
 import calc
 import db
 import export
+import ui
 
 st.set_page_config(page_title="室友帳本", page_icon="🏠", layout="wide")
+ui.inject()
 conn = db.get_conn()
 db.init_db(conn)
 
 PAGES = ["成員設定", "電費計算", "歷史帳單", "輪值表", "採買清單"]
 
-# ---------- 進入房間（登入）----------
+
+def flash(msg, balloons=False):
+    """跨 st.rerun() 顯示提示：下一次執行時會跳出 toast（可選放氣球）。"""
+    st.session_state["_flash"] = (msg, balloons)
+
+
 def logout():
-    for k in ("hid", "result"):
+    for k in ("hid", "result", "_flash"):
         st.session_state.pop(k, None)
 
 
+def per_day(total, start, end):
+    return total / ((date.fromisoformat(str(end)) - date.fromisoformat(str(start))).days + 1)
+
+
+# ---------- 進入房間（登入）----------
 if "hid" in st.session_state and db.get_house(conn, st.session_state["hid"]) is None:
     logout()  # 房間已不存在（例如資料庫被重置）
 
 if "hid" not in st.session_state:
-    st.title("🏠 室友帳本")
+    ui.hero("室友帳本", "分租電費與公共事務管理")
     st.caption("每個房間用名稱與密碼保護，只有知道密碼的人能看到該房間的資料。")
     tab_in, tab_new = st.tabs(["進入房間", "建立房間"])
     with tab_in:
@@ -51,6 +63,7 @@ if "hid" not in st.session_state:
                 else:
                     try:
                         st.session_state["hid"] = db.add_house(conn, name, pw)
+                        flash("房間建立完成，歡迎入住！", balloons=True)
                         st.rerun()
                     except ValueError as e:
                         st.error(str(e))
@@ -58,6 +71,12 @@ if "hid" not in st.session_state:
 
 hid = st.session_state["hid"]
 house = db.get_house(conn, hid)
+
+if "_flash" in st.session_state:
+    msg, balloons = st.session_state.pop("_flash")
+    st.toast(msg, icon="🎉" if balloons else "✅")
+    if balloons:
+        st.balloons()
 
 # ---------- 側邊欄：頁面 ----------
 st.sidebar.title("🏠 室友帳本")
@@ -76,9 +95,7 @@ id_of = {m["name"]: m["id"] for m in members}
 if page == "成員設定":
     st.header("成員設定")
     if members:
-        st.dataframe(pd.DataFrame([{"姓名": m["name"], "入住日": str(m["move_in"]),
-                                    "搬出日": str(m["move_out"]) if m["move_out"] else "（仍居住）"} for m in members]),
-                     hide_index=True, width="stretch")
+        st.markdown(ui.member_cards(members), unsafe_allow_html=True)
     else:
         st.info("還沒有成員，請先新增。")
 
@@ -91,6 +108,7 @@ if page == "成員設定":
         if st.form_submit_button("新增"):
             try:
                 db.add_member(conn, hid, name, move_in, move_out)
+                flash(f"歡迎 {name.strip()} 入住！")
                 st.rerun()
             except Exception as e:
                 st.error(f"無法新增：{e}")
@@ -107,6 +125,7 @@ if page == "成員設定":
                 try:
                     db.update_member(conn, hid, who["id"], new_name, new_in, new_out)
                     st.session_state.pop("result", None)
+                    flash("已更新成員資料")
                     st.rerun()
                 except ValueError as e:
                     st.error(f"無法修改：{e}")
@@ -115,6 +134,7 @@ if page == "成員設定":
             try:
                 db.delete_member(conn, hid, who["id"])
                 st.session_state.pop("result", None)
+                flash("已刪除成員")
                 st.rerun()
             except ValueError as e:
                 st.error(str(e))
@@ -158,9 +178,11 @@ elif page == "電費計算":
             amounts = calc.calc_split(total, names, rule, weights)
             adjust = calc.purchase_adjustment(names, [(p["buyer"], p["price"]) for p in pending]) \
                 if use_purchases else {n: 0 for n in names}
+            prev = (db.get_bills(conn, hid) or [None])[0]
             st.session_state["result"] = {
                 "hid": hid, "start": start, "end": end, "total": int(total), "rule": rule,
                 "use_purchases": use_purchases,
+                "prev_per_day": per_day(prev["total"], prev["period_start"], prev["period_end"]) if prev else None,
                 "rows": [{"name": n, "basis": None if weights is None else float(weights[n]),
                           "amount": amounts[n], "adjust": adjust[n], "paid": 0} for n in names]}
         except calc.CalcError as e:
@@ -170,6 +192,25 @@ elif page == "電費計算":
     res = st.session_state.get("result")
     if res and res["hid"] == hid:
         bill = {"rule": res["rule"], "period_start": res["start"], "period_end": res["end"], "total": res["total"]}
+        today_cost = per_day(res["total"], res["start"], res["end"])
+        cards = [("帳單總額", ui.num(res["total"], suffix=" 元"), f"{res['start']} ～ {res['end']}", ""),
+                 ("平均每日電費", ui.num(round(today_cost), suffix=" 元"), "帳單 ÷ 期間天數", "")]
+        saved_less = False
+        if res["prev_per_day"]:
+            change = (today_cost - res["prev_per_day"]) / res["prev_per_day"] * 100
+            saved_less = change < -0.5
+            if abs(change) < 0.5:
+                cards.append(("與上期比較（每日）", "持平", "和上一期差不多", ""))
+            else:
+                arrow, cls = ("↓", "rl-down") if change < 0 else ("↑", "rl-up")
+                cards.append(("與上期比較（每日）", f"{arrow} {ui.num(abs(round(change)), suffix='%')}",
+                              "🌱 節電成功！" if change < 0 else "用電變多了，一起關燈吧", cls))
+        else:
+            cards.append(("與上期比較（每日）", "第一期", "儲存後，下一期就能比較", ""))
+        st.subheader("本期結果")
+        st.markdown(ui.stat_cards(cards), unsafe_allow_html=True)
+        st.markdown(ui.share_bars([(id_of[r["name"]], r["name"], r["amount"] + r["adjust"]) for r in res["rows"]]),
+                    unsafe_allow_html=True)
         st.subheader("對帳明細")
         st.caption(export.statement_caption(bill))
         st.dataframe(export.make_statement(bill, res["rows"]), hide_index=True, width="stretch")
@@ -179,7 +220,9 @@ elif page == "電費計算":
             db.save_bill(conn, hid, res["start"], res["end"], res["total"], res["rule"], rows,
                          settle_purchases=res["use_purchases"])
             st.session_state.pop("result")
-            st.success("已儲存，可到「歷史帳單」查看與標記收款。")
+            flash("已儲存本期紀錄，節電成功！可到「歷史帳單」標記收款。" if saved_less
+                  else "已儲存本期紀錄，可到「歷史帳單」標記收款。", balloons=saved_less)
+            st.rerun()
 
 
 # ---------- 歷史帳單 (F4, F7) ----------
@@ -193,6 +236,14 @@ elif page == "歷史帳單":
     shares = db.get_shares(conn, bill["id"])
     st.caption(export.statement_caption(bill))
 
+    due = sum(s["amount"] + s["adjust"] for s in shares)
+    got = sum(s["amount"] + s["adjust"] for s in shares if s["paid"])
+    all_paid = all(s["paid"] for s in shares)
+    st.markdown(ui.progress(round(got / due * 100) if due else 100, f"收款進度：已收 {got} / 應收 {due} 元"),
+                unsafe_allow_html=True)
+    if all_paid:
+        st.success("🎉 這一期已經全部收齊！")
+
     edit = pd.DataFrame([{"id": s["id"], "姓名": s["name"], "應付": s["amount"] + s["adjust"],
                           "已付": bool(s["paid"])} for s in shares])
     edited = st.data_editor(edit, hide_index=True, column_config={"id": None},
@@ -200,7 +251,9 @@ elif page == "歷史帳單":
     if st.button("儲存收款狀態"):
         for _, r in edited.iterrows():
             db.mark_paid(conn, int(r["id"]), bool(r["已付"]))
-        st.success("已更新")
+        now_all = bool(edited["已付"].all())
+        flash("全員收齊，這期結清了！" if (now_all and not all_paid) else "已更新收款狀態",
+              balloons=now_all and not all_paid)
         st.rerun()
 
     unpaid = [s["name"] for s in shares if not s["paid"]]
@@ -226,6 +279,8 @@ elif page == "輪值表":
         a.write(f"{'✅' if c['done'] else '⬜'} **{c['item']}** —— {c['name']}")
         if not c["done"] and b.button("完成", key=f"done_{c['id']}"):
             db.mark_chore_done(conn, c["id"])
+            left = sum(1 for x in chores if not x["done"] and x["id"] != c["id"])
+            flash("本週輪值全部完成，大家辛苦了！" if left == 0 else f"辛苦了，{c['name']}！", balloons=left == 0)
             st.rerun()
     if not chores:
         st.caption("本週尚未產生輪值。")
@@ -234,6 +289,11 @@ elif page == "輪值表":
         st.subheader("⚠️ 逾期未完成")
         for c in late:
             st.markdown(f":red[{c['week_start']} 週　{c['item']} —— {c['name']}]")
+
+    stats = db.chore_stats(conn, hid)
+    if any(s["total"] for s in stats):
+        st.subheader("🧹 打掃排行榜")
+        st.markdown(ui.rank_bars([(s["id"], s["name"], s["done"], s["total"]) for s in stats]), unsafe_allow_html=True)
 
 
 # ---------- 採買清單 (F6) ----------
@@ -250,6 +310,7 @@ elif page == "採買清單":
         if st.form_submit_button("新增"):
             try:
                 db.add_purchase(conn, hid, item, id_of[buyer], price)
+                flash(f"已登記：{item.strip()}")
                 st.rerun()
             except Exception as e:
                 st.error(f"無法新增：{e}")
