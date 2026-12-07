@@ -1,4 +1,5 @@
 """室友帳本 —— Streamlit 介面層。執行：streamlit run app.py"""
+import time
 from datetime import date
 
 import pandas as pd
@@ -14,29 +15,58 @@ db.init_db(conn)
 
 PAGES = ["成員設定", "電費計算", "歷史帳單", "輪值表", "採買清單"]
 
-# ---------- 側邊欄：選租屋處與頁面 ----------
-st.sidebar.title("🏠 室友帳本")
-houses = db.get_houses(conn)
-if houses:
-    house = st.sidebar.selectbox("租屋處", houses, format_func=lambda h: h["name"])
-else:
-    house = None
-page = st.sidebar.radio("頁面", PAGES)
+# ---------- 進入房間（登入）----------
+def logout():
+    for k in ("hid", "result"):
+        st.session_state.pop(k, None)
 
-with st.sidebar.expander("新增租屋處", expanded=not houses):
-    new_house = st.text_input("租屋處名稱", key="new_house")
-    if st.button("建立"):
-        try:
-            db.add_house(conn, new_house)
-            st.rerun()
-        except Exception as e:  # 名稱空白或重複
-            st.error(f"無法建立：{e}")
 
-if house is None:
-    st.info("請先在左側建立租屋處。")
+if "hid" in st.session_state and db.get_house(conn, st.session_state["hid"]) is None:
+    logout()  # 房間已不存在（例如資料庫被重置）
+
+if "hid" not in st.session_state:
+    st.title("🏠 室友帳本")
+    st.caption("每個房間用名稱與密碼保護，只有知道密碼的人能看到該房間的資料。")
+    tab_in, tab_new = st.tabs(["進入房間", "建立房間"])
+    with tab_in:
+        with st.form("login"):
+            name = st.text_input("房間名稱")
+            pw = st.text_input("密碼", type="password")
+            if st.form_submit_button("進入", type="primary"):
+                hid_ = db.verify_house(conn, name, pw)
+                if hid_ is None:
+                    time.sleep(1)  # 減緩連續亂猜
+                    st.error("房間名稱或密碼不正確（舊版沒有密碼的房間請重新建立）")
+                else:
+                    st.session_state["hid"] = hid_
+                    st.rerun()
+    with tab_new:
+        with st.form("create_room"):
+            name = st.text_input("自訂房間名稱", help="最多 30 個字，不能和別人重複")
+            pw = st.text_input("設定密碼（至少 4 個字元）", type="password")
+            pw2 = st.text_input("再輸入一次密碼", type="password")
+            if st.form_submit_button("建立並進入", type="primary"):
+                if pw != pw2:
+                    st.error("兩次輸入的密碼不一樣")
+                else:
+                    try:
+                        st.session_state["hid"] = db.add_house(conn, name, pw)
+                        st.rerun()
+                    except ValueError as e:
+                        st.error(str(e))
     st.stop()
 
-hid = house["id"]
+hid = st.session_state["hid"]
+house = db.get_house(conn, hid)
+
+# ---------- 側邊欄：頁面 ----------
+st.sidebar.title("🏠 室友帳本")
+st.sidebar.write(f"房間：**{house['name']}**")
+if st.sidebar.button("登出"):
+    logout()
+    st.rerun()
+page = st.sidebar.radio("頁面", PAGES)
+
 members = db.get_members(conn, hid)
 names = [m["name"] for m in members]
 id_of = {m["name"]: m["id"] for m in members}
@@ -46,9 +76,12 @@ id_of = {m["name"]: m["id"] for m in members}
 if page == "成員設定":
     st.header("成員設定")
     if members:
-        st.dataframe(pd.DataFrame([{"姓名": m["name"], "入住日": m["move_in"],
+        st.dataframe(pd.DataFrame([{"姓名": m["name"], "入住日": str(m["move_in"]),
                                     "搬出日": str(m["move_out"]) if m["move_out"] else "（仍居住）"} for m in members]),
                      hide_index=True, width="stretch")
+    else:
+        st.info("還沒有成員，請先新增。")
+
     st.subheader("新增成員")
     with st.form("add_member", clear_on_submit=True):
         c1, c2, c3 = st.columns(3)
@@ -61,6 +94,30 @@ if page == "成員設定":
                 st.rerun()
             except Exception as e:
                 st.error(f"無法新增：{e}")
+
+    if members:
+        st.subheader("修改或刪除成員")
+        who = st.selectbox("選擇成員", members, format_func=lambda m: m["name"], key="edit_who")
+        with st.form(f"edit_member_{who['id']}"):
+            c1, c2, c3 = st.columns(3)
+            new_name = c1.text_input("姓名", value=who["name"])
+            new_in = c2.date_input("入住日", value=who["move_in"])
+            new_out = c3.date_input("搬出日（沒有就留空）", value=who["move_out"])
+            if st.form_submit_button("儲存修改"):
+                try:
+                    db.update_member(conn, hid, who["id"], new_name, new_in, new_out)
+                    st.session_state.pop("result", None)
+                    st.rerun()
+                except ValueError as e:
+                    st.error(f"無法修改：{e}")
+        sure = st.checkbox(f"我確定要刪除「{who['name']}」", key=f"sure_{who['id']}")
+        if st.button("刪除成員", disabled=not sure):
+            try:
+                db.delete_member(conn, hid, who["id"])
+                st.session_state.pop("result", None)
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
 
 
 # ---------- 電費計算 (F2, F3) ----------
