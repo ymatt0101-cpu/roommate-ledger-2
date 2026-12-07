@@ -187,3 +187,15 @@ def test_cannot_touch_other_rooms_member(path):
     with pytest.raises(ValueError):
         db.delete_member(c, h2, m["id"])
     assert len(db.get_members(c, h1)) == 4
+
+
+def test_chore_stats_counts_done_and_sorts(path):
+    c = db.get_conn(path)
+    hid = db.get_houses(c)[0]["id"]
+    wk = db.monday_of(date(2026, 11, 2))
+    chores = db.generate_week_chores(c, hid, wk, ["廚房", "垃圾"])
+    db.mark_chore_done(c, chores[1]["id"])
+    stats = db.chore_stats(c, hid)
+    assert len(stats) == 4                         # 沒被排到的成員也在榜上
+    assert stats[0]["done"] == 1 and stats[0]["name"] == chores[1]["name"]
+    assert sum(s["total"] for s in stats) == 2 and sum(s["done"] for s in stats) == 1
