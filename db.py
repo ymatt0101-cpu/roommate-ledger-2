@@ -279,6 +279,14 @@ def mark_chore_done(conn, chore_id, done=True):
     conn.commit()
 
 
+def chore_stats(conn, house_id):
+    """每位成員的輪值完成次數與被排到的次數（完成次數多的排前面）。"""
+    return _rows(conn.execute(
+        """SELECT m.id, m.name, COUNT(c.id) AS total, COALESCE(SUM(c.done), 0) AS done
+           FROM members m LEFT JOIN chores c ON c.member_id = m.id
+           WHERE m.house_id=? GROUP BY m.id ORDER BY done DESC, m.id""", (house_id,)))
+
+
 def overdue_chores(conn, house_id, today: date):
     """已經過了該週最後一天、仍未完成的輪值。"""
     limit = (monday_of(today)).isoformat()
