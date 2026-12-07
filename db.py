@@ -1,5 +1,8 @@
 """資料層：SQLite 建表、寫入與查詢。"""
+import hashlib
+import hmac
 import os
+import secrets
 import sqlite3
 from datetime import date, timedelta
 
@@ -7,8 +10,10 @@ import calc
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS houses (
-    id   INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL UNIQUE
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    name          TEXT NOT NULL UNIQUE,
+    password_hash TEXT,
+    salt          TEXT
 );
 CREATE TABLE IF NOT EXISTS members (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,6 +72,11 @@ def get_conn(path=None):
 
 def init_db(conn):
     conn.executescript(SCHEMA)
+    # 舊版資料庫的 houses 沒有密碼欄位，補上
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(houses)")]
+    for c in ("password_hash", "salt"):
+        if c not in cols:
+            conn.execute(f"ALTER TABLE houses ADD COLUMN {c} TEXT")
     conn.commit()
 
 
@@ -74,19 +84,57 @@ def _rows(cur):
     return [dict(r) for r in cur.fetchall()]
 
 
-# ---- 租屋處與成員 ----
-def add_house(conn, name):
+# ---- 房間（租屋處）與密碼 ----
+PBKDF2_ROUNDS = 200_000
+
+
+def _hash_password(password: str, salt_hex: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), PBKDF2_ROUNDS).hex()
+
+
+def add_house(conn, name, password=None):
+    """建立房間。password 為 None 只供測試或舊資料使用；App 一律要求密碼。"""
     name = name.strip()
     if not name:
-        raise ValueError("租屋處名稱不可為空")
-    cur = conn.execute("INSERT INTO houses (name) VALUES (?)", (name,))
+        raise ValueError("房間名稱不可為空")
+    if len(name) > 30:
+        raise ValueError("房間名稱最多 30 個字")
+    pw_hash = salt = None
+    if password is not None:
+        if len(password) < 4:
+            raise ValueError("密碼至少 4 個字元")
+        if len(password) > 64:
+            raise ValueError("密碼最多 64 個字元")
+        salt = secrets.token_hex(16)
+        pw_hash = _hash_password(password, salt)
+    try:
+        cur = conn.execute("INSERT INTO houses (name, password_hash, salt) VALUES (?,?,?)", (name, pw_hash, salt))
+    except sqlite3.IntegrityError:
+        raise ValueError("這個房間名稱已被使用，請換一個")
     conn.commit()
     return cur.lastrowid
 
 
-def get_houses(conn):
-    return _rows(conn.execute("SELECT * FROM houses ORDER BY id"))
+def verify_house(conn, name, password):
+    """房間名稱與密碼正確時回傳房間 id，否則回傳 None（不透露是名稱錯還是密碼錯）。"""
+    row = conn.execute("SELECT id, password_hash, salt FROM houses WHERE name=?", (name.strip(),)).fetchone()
+    if row is None or row["password_hash"] is None:
+        _hash_password(password, "00" * 16)  # 讓回應時間相近
+        return None
+    ok = hmac.compare_digest(_hash_password(password, row["salt"]), row["password_hash"])
+    return row["id"] if ok else None
 
+
+def get_house(conn, house_id):
+    r = conn.execute("SELECT id, name FROM houses WHERE id=?", (house_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def get_houses(conn):
+    return _rows(conn.execute("SELECT id, name FROM houses ORDER BY id"))
+
+
+# ---- 成員 ----
 
 def add_member(conn, house_id, name, move_in: date, move_out: date | None = None):
     name = name.strip()
@@ -100,6 +148,38 @@ def add_member(conn, house_id, name, move_in: date, move_out: date | None = None
     )
     conn.commit()
     return cur.lastrowid
+
+
+def update_member(conn, house_id, member_id, name, move_in: date, move_out: date | None = None):
+    name = name.strip()
+    if not name:
+        raise ValueError("姓名不可為空")
+    if move_out is not None and move_out < move_in:
+        raise ValueError("搬出日不可早於入住日")
+    try:
+        cur = conn.execute(
+            "UPDATE members SET name=?, move_in=?, move_out=? WHERE id=? AND house_id=?",
+            (name, move_in.isoformat(), move_out.isoformat() if move_out else None, member_id, house_id),
+        )
+    except sqlite3.IntegrityError:
+        raise ValueError("已有同名的成員")
+    if cur.rowcount == 0:
+        raise ValueError("找不到這位成員")
+    conn.commit()
+
+
+def delete_member(conn, house_id, member_id):
+    """刪除成員。已出現在帳單或採買紀錄中的成員不能刪（會讓舊帳對不起來），請改填搬出日。"""
+    used = conn.execute(
+        """SELECT (SELECT COUNT(*) FROM shares WHERE member_id=?) +
+                  (SELECT COUNT(*) FROM purchases WHERE buyer_id=?)""", (member_id, member_id)).fetchone()[0]
+    if used:
+        raise ValueError("這位成員已有帳單或採買紀錄，不能刪除；請改填搬出日")
+    with conn:
+        conn.execute("DELETE FROM chores WHERE member_id=? AND house_id=?", (member_id, house_id))
+        cur = conn.execute("DELETE FROM members WHERE id=? AND house_id=?", (member_id, house_id))
+    if cur.rowcount == 0:
+        raise ValueError("找不到這位成員")
 
 
 def get_members(conn, house_id):
