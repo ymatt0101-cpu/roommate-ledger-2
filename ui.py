@@ -54,6 +54,42 @@ CSS = """
 .rl-row .amt { width: 5.5rem; text-align: right; font-weight: 700; flex: none; }
 .rl-prog { height: 18px; border-radius: 9px; background: rgba(128,128,128,.18); overflow: hidden; margin: .3rem 0 .2rem; }
 .rl-prog > div { height: 100%; width: var(--w); background: linear-gradient(90deg,#0d9488,#22c55e); border-radius: 9px; animation: grow 1.2s ease both; }
+
+/* ===== 住進房子動畫（全部用有顏色的底，不使用白色） ===== */
+@keyframes walkX  { from { left: -60px; } to { left: calc(50% - 21px); } }
+@keyframes bob    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@keyframes enter  { to { transform: scale(0) translateY(-14px); opacity: 0; } }
+@keyframes lightUp{ from { background: #475569; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 14px 3px var(--c); } }
+@keyframes faceIn { from { opacity: 0; transform: scale(.2); } 70% { transform: scale(1.25); } to { opacity: 1; transform: scale(1); } }
+@keyframes drift  { from { transform: translateX(-30px); } to { transform: translateX(30px); } }
+
+.rl-scene { position: relative; height: 300px; max-width: 700px; margin: .4rem auto 1rem; border-radius: 18px; overflow: hidden;
+  background: linear-gradient(#8ecbff 0%, #cfe8ff 55%, #ffd9a0 100%); border: 2px solid #5aa7e6; }
+.rl-sun   { position: absolute; top: 10px; right: 22px; font-size: 2.2rem; }
+.rl-cloud { position: absolute; font-size: 2.4rem; animation: drift 9s ease-in-out infinite alternate; }
+.rl-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(#5fbf6a, #3f9d4d); }
+.rl-house { position: absolute; left: 50%; bottom: 40px; width: 300px; margin-left: -150px; }
+.rl-roof  { width: 0; height: 0; border-left: 170px solid transparent; border-right: 170px solid transparent; border-bottom: 74px solid #e8590c;
+  margin-left: -10px; filter: drop-shadow(0 3px 0 #9c3a08); }
+.rl-wall  { position: relative; height: 170px; background: #f4a261; border: 3px solid #c97b3d; border-top: 0; }
+.rl-wins  { position: absolute; top: 14px; left: 0; right: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 36px; }
+.rl-win   { width: 34px; height: 34px; border-radius: 7px; border: 3px solid #8a5a2b; background: #475569; display: grid; place-items: center; font-size: 1.15rem;
+  animation: lightUp .5s ease both; animation-delay: var(--t); }
+.rl-win span { opacity: 0; animation: faceIn .5s ease both; animation-delay: var(--t); }
+.rl-dense .rl-win { width: 28px; height: 28px; font-size: .95rem; }
+.rl-dense .rl-wins { padding: 0 14px; gap: 6px; }
+.rl-door  { position: absolute; left: 50%; bottom: 0; width: 42px; height: 64px; margin-left: -21px; background: #7c4a21; border-radius: 21px 21px 0 0; border: 3px solid #5a3414; border-bottom: 0; }
+.rl-door::after { content: ''; position: absolute; right: 7px; top: 34px; width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; }
+.rl-res   { position: absolute; bottom: 38px; left: -60px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem;
+  background: var(--c); border: 3px solid rgba(0,0,0,.18); z-index: 5;
+  animation: walkX 1.5s linear both, bob .375s ease-in-out 4, enter .35s ease-in forwards;
+  animation-delay: var(--d), var(--d), calc(var(--d) + 1.5s); }
+.rl-count { text-align: center; font-weight: 700; margin-bottom: .6rem; }
+@media (prefers-reduced-motion: reduce) {
+  .rl-res { display: none; }
+  .rl-win { animation: none; background: var(--c); } .rl-win span { animation: none; opacity: 1; }
+  .rl-cloud { animation: none; }
+}
 """
 
 
@@ -136,3 +172,26 @@ def rank_bars(rows) -> str:
                    f'<div class="track"><div class="bar" style="--w:{done/top*100:.1f}%;background:{color};animation-delay:{i*0.1:.1f}s"></div></div>'
                    f'<div class="amt">{done}/{total} 次</div></div>')
     return "".join(out)
+
+
+MAX_RESIDENTS = 12
+
+
+def house_scene(members, nonce=0) -> str:
+    """房子動畫：有幾位成員就有幾個角色依序走進門，進門後各自的窗戶亮起來（最多顯示 12 位）。"""
+    shown = members[:MAX_RESIDENTS]
+    n = len(members)
+    residents, wins = [], []
+    for i, m in enumerate(shown):
+        emoji, color = avatar_of(m["id"])
+        d = 0.6 + i * 0.9                     # 這位開始走的時間（秒）
+        residents.append(f'<div class="rl-res" title="{esc(m["name"])}" style="--c:{color};--d:{d:.2f}s">{emoji}</div>')
+        wins.append(f'<div class="rl-win" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{emoji}</span></div>')
+    dense = " rl-dense" if len(shown) > 8 else ""
+    extra = f"　（只顯示前 {MAX_RESIDENTS} 位）" if n > MAX_RESIDENTS else ""
+    return (f'<!-- k{int(nonce)} --><div class="rl-scene{dense}"><div class="rl-sun">☀️</div>'
+            '<div class="rl-cloud" style="top:16px;left:8%">☁️</div><div class="rl-cloud" style="top:52px;left:62%;animation-duration:12s">☁️</div>'
+            '<div class="rl-ground"></div>'
+            f'<div class="rl-house"><div class="rl-roof"></div><div class="rl-wall"><div class="rl-wins">{"".join(wins)}</div>'
+            f'<div class="rl-door"></div></div></div>{"".join(residents)}</div>'
+            f'<div class="rl-count">🏠 {num(n)} 位室友已入住{esc(extra)}</div>')
