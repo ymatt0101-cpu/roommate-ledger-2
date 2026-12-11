@@ -392,5 +392,3 @@ def apply_mode(dark: bool):
     """深色模式：在淺色樣式後面再蓋一層深色樣式；淺色模式不加任何東西。"""
     if dark:
         st.markdown(f"<style>{DARK_CSS}</style>", unsafe_allow_html=True)
-式讓 app.py 不用改）。"""
-    return None
