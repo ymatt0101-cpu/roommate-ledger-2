@@ -90,6 +90,21 @@ CSS = """
   animation: walkX 1.5s linear both, bob .375s steps(2) 4, enter .3s steps(3) forwards;
   animation-delay: var(--d), var(--d), calc(var(--d) + 1.5s); }
 .rl-count { text-align: center; font-weight: 700; margin-bottom: .6rem; }
+
+/* 再播一次：切換成另一組同內容的動畫名稱，瀏覽器就會從頭播放 */
+@keyframes walkX2  { from { left: -60px; } to { left: calc(50% - 18px); } }
+@keyframes bob2    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes enter2  { to { transform: scale(0); opacity: 0; } }
+@keyframes lightUp2{ from { background: #3b4764; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 0 3px #1b2333 inset, 0 0 12px 2px var(--c); } }
+@keyframes faceIn2 { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rl-p1 .rl-res { animation-name: walkX2, bob2, enter2; }
+.rl-p1 .rl-win { animation-name: lightUp2; }
+.rl-p1 .rl-win span { animation-name: faceIn2; }
+
+/* 窗戶上的活動小圖示與可點選的外觀（內容由 activity_css 另外產生，不會讓動畫重播） */
+.rl-win { position: relative; }
+.rl-win::before { content: ''; position: absolute; right: -9px; top: -13px; font-size: 15px; line-height: 1; z-index: 3; }
+.rl-win::after  { position: absolute; z-index: 9; }
 @media (prefers-reduced-motion: reduce) {
   .rl-res { display: none; }
   .rl-win { animation: none; background: var(--c); } .rl-win span { animation: none; opacity: 1; }
@@ -98,7 +113,7 @@ CSS = """
 
 
 def inject():
-    st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
+    st.markdown(f"<style>{CSS}{PANEL_CSS}</style>", unsafe_allow_html=True)
 
 
 def esc(x) -> str:
@@ -227,10 +242,82 @@ def house_scene(members, nonce=0) -> str:
         _, color = avatar_of(m["id"])
         d = 0.6 + i * 0.9                     # 這位開始走的時間（秒）
         residents.append(f'<div class="rl-res" title="{esc(m["name"])}" style="--c:{color};--d:{d:.2f}s">{sprite(m["id"], color, 3)}</div>')
-        wins.append(f'<div class="rl-win" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{sprite(m["id"], color, 2, head_only=True)}</span></div>')
+        wins.append(f'<div class="rl-win" data-m="{int(m["id"])}" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{sprite(m["id"], color, 2, head_only=True)}</span></div>')
     dense = " rl-dense" if len(shown) > 8 else ""
     extra = f"　（只顯示前 {MAX_RESIDENTS} 位）" if n > MAX_RESIDENTS else ""
-    return (f'<!-- k{int(nonce)} --><div class="rl-scene{dense}">{_skyline()}<div class="rl-ground"></div>'
+    return (f'<div class="rl-scene rl-p{int(nonce) % 2}{dense}">{_skyline()}<div class="rl-ground"></div>'
             f'<div class="rl-house"><div class="rl-roof"><i></i><i></i><i></i></div><div class="rl-wall"><div class="rl-wins">{"".join(wins)}</div>'
             f'<div class="rl-door"></div></div></div>{"".join(residents)}</div>'
             f'<div class="rl-count">🏠 {num(n)} 位住戶已入住{esc(extra)}</div>')
+
+
+# ---------- 住戶活動 ----------
+ACTIVITIES = {
+    "sleep": ("😴", "正在睡覺"), "wash": ("🪥", "梳洗中"), "cook": ("🍳", "煮飯中"), "eat": ("🍜", "吃飯中"),
+    "study": ("📚", "念書中"), "game": ("🎮", "打電動"), "music": ("🎧", "聽音樂"), "shower": ("🚿", "洗澡中"),
+    "laundry": ("🧺", "洗衣服"), "clean": ("🧹", "打掃中"),
+}
+_DAY_POOL = ["study", "game", "music", "shower", "laundry", "study", "clean"]
+
+
+def activity_of(member_id: int, hour: int, override: str | None = None) -> str:
+    """依照一天中的時間決定每位住戶現在在做什麼（同一時間每次看到都一樣）；使用者按「換個活動」會用 override。"""
+    if override in ACTIVITIES:
+        return override
+    if hour >= 23 or hour < 6:
+        return "sleep"
+    if hour in (6, 7):
+        return "wash"
+    if hour in (12, 18, 19):
+        return "cook" if (member_id + hour) % 2 == 0 else "eat"
+    return _DAY_POOL[(member_id * 3 + hour) % len(_DAY_POOL)]
+
+
+def activity_css(members, acts: dict, selected=None) -> str:
+    """每位住戶窗戶上的活動圖示；被點選的那位會放大並出現對話框。只用 CSS，不更動場景 HTML。"""
+    rules = []
+    for m in members[:MAX_RESIDENTS]:
+        emoji, text = ACTIVITIES[acts[m["id"]]]
+        i = int(m["id"])
+        rules.append(f'.rl-win[data-m="{i}"]::before {{ content: "{emoji}"; }}')
+        if selected == m["id"]:
+            rules.append(f'.rl-win[data-m="{i}"] {{ outline: 3px solid #fbbf24; outline-offset: 3px; transform: scale(1.25); z-index: 8; }}')
+            rules.append(f'.rl-win[data-m="{i}"]::after {{ content: "{emoji} {text}"; left: 50%; bottom: 46px; transform: translateX(-50%); '
+                         f'background: #fde68a; color: #1b2333; border: 2px solid #1b2333; padding: 2px 8px; font-size: 13px; font-weight: 700; white-space: nowrap; }}')
+    return "<style>" + "".join(rules) + "</style>"
+
+
+def member_panel(m, activity_key: str, chore_text: str) -> str:
+    emoji, text = ACTIVITIES[activity_key]
+    _, color = avatar_of(m["id"])
+    return (f'<div class="rl-panel" style="--c:{color}"><div class="rl-av big">{sprite(m["id"], color, 4, head_only=True)}</div>'
+            f'<div><b class="nm">{esc(m["name"])}</b><div class="ac">{emoji} {esc(text)}</div><div class="ch">{esc(chore_text)}</div></div></div>')
+
+
+PANEL_CSS = """
+.rl-panel { display: flex; gap: 14px; align-items: center; padding: 12px 16px; margin: .4rem 0 .6rem; background: #fde68a;
+  border: 3px solid #1b2333; box-shadow: 4px 4px 0 #1b2333; animation: pop .35s steps(4) both; }
+.rl-panel .big { width: 72px; height: 72px; }
+.rl-panel .nm { font-size: 1.25rem; } .rl-panel .ac { font-size: 1.05rem; margin-top: 2px; } .rl-panel .ch { font-size: .9rem; opacity: .8; }
+"""
+
+# ---------- 每頁一個主色 ----------
+PAGE_COLORS = {
+    "成員設定": ("#0b7a65", "#cdeee3"), "電費計算": ("#c27a00", "#fbe3b0"), "歷史帳單": ("#4c5bd4", "#d6daf8"),
+    "輪值表": ("#c2255c", "#f8d3e2"), "採買清單": ("#0b78b8", "#cde6f6"),
+}
+
+
+def page_theme(page: str):
+    ac, tint = PAGE_COLORS.get(page, PAGE_COLORS["成員設定"])
+    st.markdown(f"""<style>
+.stApp {{ background: linear-gradient(180deg, {tint} 0, #eceff5 520px) !important; }}
+[data-testid="stSidebar"] {{ background: {tint} !important; border-right: 3px solid {ac}; }}
+.stApp h2 {{ border-left: 10px solid {ac}; padding: .2rem .8rem; background: linear-gradient(90deg, {tint}, transparent); }}
+.stApp h3 {{ color: {ac}; }}
+.stButton > button:hover, .stFormSubmitButton > button:hover {{ background: {tint}; }}
+.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{ background: {ac}; color: #fff; }}
+.rl-card {{ border-color: {ac}; box-shadow: 3px 3px 0 {ac}; background: {tint}; }}
+[data-testid="stForm"] {{ border-color: {ac}; background: rgba(0,0,0,.025); }}
+</style>""", unsafe_allow_html=True)
+
