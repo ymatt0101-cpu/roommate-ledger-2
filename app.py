@@ -1,330 +1,324 @@
-"""室友帳本 —— Streamlit 介面層。執行：streamlit run app.py"""
-import time
+"""介面輔助：動畫 CSS 與各種 HTML 小元件。
+
+所有使用者輸入的文字（姓名等）一律經 html.escape 才放進 HTML，避免被塞入程式碼。
+動畫皆為純 CSS，不需要額外套件。
+"""
+import html
 from datetime import date
 
-import pandas as pd
 import streamlit as st
 
-import calc
-import db
-import export
-import ui
+AVATARS = ["🐱", "🐶", "🦊", "🐼", "🐸", "🦁", "🐨", "🐰"]
+COLORS = ["#0d9488", "#f59e0b", "#6366f1", "#ec4899", "#22c55e", "#ef4444", "#0ea5e9", "#a855f7"]
+MEDALS = ["🥇", "🥈", "🥉"]
 
-st.set_page_config(page_title="室友帳本", page_icon="🏠", layout="wide")
-ui.inject()
-conn = db.get_conn()
-db.init_db(conn)
+CSS = """
+@property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes grow   { from { width: 0; } to { width: var(--w); } }
+@keyframes cnt    { from { --n: 0; } to { --n: var(--to); } }
+@keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes pop    { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes shine  { from { background-position: 0 0; } to { background-position: 200% 0; } }
 
-PAGES = ["成員設定", "電費計算", "歷史帳單", "輪值表", "採買清單"]
+.block-container { animation: fadeUp .55s ease both; }
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+  border: 2px solid #1b2333; border-radius: 0; box-shadow: 3px 3px 0 #1b2333; font-weight: 700;
+  transition: transform .12s steps(2), box-shadow .12s steps(2); }
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+  transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #1b2333; border-color: #1b2333; }
+.stButton > button:active, .stFormSubmitButton > button:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #1b2333; }
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"] { border-radius: 0 !important; }
+[data-testid="stForm"] { border: 2px solid #bcc6dc; border-radius: 0; }
 
+.num { --n: 0; animation: cnt 1.2s cubic-bezier(.2,.8,.2,1) forwards; counter-reset: n var(--n); }
+.num::after { content: counter(n); }
 
-def flash(msg, balloons=False):
-    """跨 st.rerun() 顯示提示：下一次執行時會跳出 toast（可選放氣球）。"""
-    st.session_state["_flash"] = (msg, balloons)
+.rl-hero { text-align: center; padding: 1.2rem 0 .4rem; }
+.rl-hero .house { font-size: 4rem; display: inline-block; animation: floaty 3s ease-in-out infinite; }
+.rl-hero h1 { margin: .2rem 0 0; background: linear-gradient(90deg,#0d9488,#f59e0b,#0d9488); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 4s linear infinite; }
 
+.rl-cards { display: flex; flex-wrap: wrap; gap: .8rem; margin: .4rem 0 1rem; }
+.rl-card { flex: 1 1 150px; border: 2px solid #bcc6dc; background: rgba(11,122,101,.07); border-radius: 0; box-shadow: 3px 3px 0 #bcc6dc;
+  padding: .8rem 1rem; animation: pop .5s ease both; transition: transform .2s ease, box-shadow .2s ease; }
+.rl-card:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #8794b3; }
+.rl-card .lab { font-size: .8rem; opacity: .7; }
+.rl-card .val { font-size: 1.7rem; font-weight: 700; line-height: 1.3; }
+.rl-card .sub { font-size: .78rem; opacity: .7; }
+.rl-up { color: #ef4444; } .rl-down { color: #16a34a; }
 
-def logout():
-    for k in ("hid", "result", "_flash"):
-        st.session_state.pop(k, None)
+.rl-member { display: flex; align-items: center; gap: .7rem; min-width: 190px; }
+.rl-av { width: 46px; height: 46px; display: grid; place-items: center; flex: none; background: rgba(11,122,101,.12); border: 2px solid #1b2333; overflow: hidden; }
+.rl-chip { font-size: .7rem; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; opacity: .85; }
 
+.rl-row { display: flex; align-items: center; gap: .7rem; margin: .45rem 0; animation: fadeUp .5s ease both; }
+.rl-row .who { width: 5.5rem; display: flex; align-items: center; gap: .4rem; font-weight: 600; flex: none; overflow: hidden; white-space: nowrap; }
+.rl-row .track { flex: 1; height: 24px; border-radius: 12px; background: rgba(128,128,128,.15); overflow: hidden; }
+.rl-row .bar { height: 100%; border-radius: 12px; width: var(--w); animation: grow 1.1s cubic-bezier(.2,.8,.2,1) both; }
+.rl-row .amt { width: 5.5rem; text-align: right; font-weight: 700; flex: none; }
+.rl-prog { height: 18px; border-radius: 9px; background: rgba(128,128,128,.18); overflow: hidden; margin: .3rem 0 .2rem; }
+.rl-prog > div { height: 100%; width: var(--w); background: linear-gradient(90deg,#0d9488,#22c55e); border-radius: 9px; animation: grow 1.2s ease both; }
 
-def per_day(total, start, end):
-    return total / ((date.fromisoformat(str(end)) - date.fromisoformat(str(start))).days + 1)
+/* ===== 住進房子動畫（像素風；全部用有顏色的底，不使用白色） ===== */
+@keyframes walkX  { from { left: -60px; } to { left: calc(50% - 18px); } }
+@keyframes bob    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes enter  { to { transform: scale(0); opacity: 0; } }
+@keyframes lightUp{ from { background: #3b4764; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 0 3px #1b2333 inset, 0 0 12px 2px var(--c); } }
+@keyframes faceIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
+.rl-scene { position: relative; height: 290px; max-width: 720px; margin: .4rem auto 1rem; overflow: hidden;
+  background: linear-gradient(#bcd6f0 0 45%, #cfe2f5 45% 100%); border: 3px solid #1b2333; box-shadow: 5px 5px 0 #1b2333; image-rendering: pixelated; }
+.rl-sky   { position: absolute; left: 0; right: 0; bottom: 56px; height: 120px; }
+.rl-sky i { position: absolute; bottom: 0; background: #b8c5db; }
+.rl-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: #7b89a6; border-top: 3px solid #1b2333; }
+.rl-ground::after { content: ''; position: absolute; left: 0; right: 0; top: 26px; height: 6px;
+  background: repeating-linear-gradient(90deg, #0b7a65 0 6px, transparent 6px 64px); }
+.rl-house { position: absolute; left: 50%; bottom: 56px; width: 300px; margin-left: -150px; }
+.rl-roof  { position: relative; height: 66px; }
+.rl-roof i { position: absolute; left: 50%; height: 22px; background: #c0392b; border: 3px solid #1b2333; border-bottom: 0; transform: translateX(-50%); }
+.rl-roof i:nth-child(1) { top: 44px; width: 320px; } .rl-roof i:nth-child(2) { top: 22px; width: 250px; } .rl-roof i:nth-child(3) { top: 0; width: 180px; }
+.rl-wall  { position: relative; height: 170px; background: #e9a35e; border: 3px solid #1b2333; }
+.rl-wins  { position: absolute; top: 14px; left: 0; right: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 36px; }
+.rl-win   { width: 34px; height: 34px; border: 3px solid #1b2333; background: #3b4764; display: grid; place-items: center;
+  animation: lightUp .4s steps(4) both; animation-delay: var(--t); }
+.rl-win span { display: block; line-height: 0; opacity: 0; animation: faceIn .4s steps(4) both; animation-delay: var(--t); }
+.rl-dense .rl-win { width: 28px; height: 28px; } .rl-dense .rl-wins { padding: 0 14px; gap: 6px; }
+.rl-door  { position: absolute; left: 50%; bottom: 0; width: 44px; height: 66px; margin-left: -22px; background: #7c4a21; border: 3px solid #1b2333; border-bottom: 0; }
+.rl-door::after { content: ''; position: absolute; right: 6px; top: 34px; width: 6px; height: 6px; background: #fbbf24; }
+.rl-res   { position: absolute; bottom: 50px; left: -60px; width: 36px; z-index: 5; line-height: 0;
+  animation: walkX 1.5s linear both, bob .375s steps(2) 4, enter .3s steps(3) forwards;
+  animation-delay: var(--d), var(--d), calc(var(--d) + 1.5s); }
+.rl-count { text-align: center; font-weight: 700; margin-bottom: .6rem; }
 
-# ---------- 進入房間（登入）----------
-if "hid" in st.session_state and db.get_house(conn, st.session_state["hid"]) is None:
-    logout()  # 房間已不存在（例如資料庫被重置）
+/* 再播一次：切換成另一組同內容的動畫名稱，瀏覽器就會從頭播放 */
+@keyframes walkX2  { from { left: -60px; } to { left: calc(50% - 18px); } }
+@keyframes bob2    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes enter2  { to { transform: scale(0); opacity: 0; } }
+@keyframes lightUp2{ from { background: #3b4764; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 0 3px #1b2333 inset, 0 0 12px 2px var(--c); } }
+@keyframes faceIn2 { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rl-p1 .rl-res { animation-name: walkX2, bob2, enter2; }
+.rl-p1 .rl-win { animation-name: lightUp2; }
+.rl-p1 .rl-win span { animation-name: faceIn2; }
 
-if "hid" not in st.session_state:
-    ui.hero("室友帳本", "分租電費與公共事務管理")
-    st.caption("每個房間用名稱與密碼保護，只有知道密碼的人能看到該房間的資料。")
-    tab_in, tab_new = st.tabs(["進入房間", "建立房間"])
-    with tab_in:
-        with st.form("login"):
-            name = st.text_input("房間名稱")
-            pw = st.text_input("密碼", type="password")
-            if st.form_submit_button("進入", type="primary"):
-                hid_ = db.verify_house(conn, name, pw)
-                if hid_ is None:
-                    time.sleep(1)  # 減緩連續亂猜
-                    st.error("房間名稱或密碼不正確（舊版沒有密碼的房間請重新建立）")
-                else:
-                    st.session_state["hid"] = hid_
-                    st.rerun()
-    with tab_new:
-        with st.form("create_room"):
-            name = st.text_input("自訂房間名稱", help="最多 30 個字，不能和別人重複")
-            pw = st.text_input("設定密碼（至少 4 個字元）", type="password")
-            pw2 = st.text_input("再輸入一次密碼", type="password")
-            me = st.text_input("你的名字", help="建立後你會第一個住進這間房")
-            if st.form_submit_button("新增並入住", type="primary"):
-                if pw != pw2:
-                    st.error("兩次輸入的密碼不一樣")
-                elif not me.strip():
-                    st.error("請輸入你的名字")
-                else:
-                    try:
-                        st.session_state["hid"] = db.add_house(conn, name, pw)
-                        db.add_member(conn, st.session_state["hid"], me.strip(), date.today())
-                        flash("房間建立完成，歡迎入住！", balloons=True)
-                        st.rerun()
-                    except ValueError as e:
-                        st.error(str(e))
-    st.stop()
-
-hid = st.session_state["hid"]
-house = db.get_house(conn, hid)
-
-if "_flash" in st.session_state:
-    msg, balloons = st.session_state.pop("_flash")
-    st.toast(msg, icon="🎉" if balloons else "✅")
-    if balloons:
-        st.balloons()
-
-# ---------- 側邊欄：頁面 ----------
-st.sidebar.title("🏠 室友帳本")
-st.sidebar.write(f"房間：**{house['name']}**")
-if st.sidebar.button("登出"):
-    logout()
-    st.rerun()
-page = st.sidebar.radio("頁面", PAGES)
-
-members = db.get_members(conn, hid)
-names = [m["name"] for m in members]
-id_of = {m["name"]: m["id"] for m in members}
-
-
-# ---------- 成員設定 (F1) ----------
-if page == "成員設定":
-    st.header("成員設定")
-    if members:
-        st.markdown(ui.house_scene(members, st.session_state.get("scene_k", 0)), unsafe_allow_html=True)
-        if st.button("🔁 再播一次"):
-            st.session_state["scene_k"] = st.session_state.get("scene_k", 0) + 1
-            st.rerun()
-        st.markdown(ui.member_cards(members), unsafe_allow_html=True)
-    else:
-        st.info("還沒有成員，請先新增。")
-
-    st.subheader("新增成員")
-    with st.form("add_member", clear_on_submit=True):
-        c1, c2, c3 = st.columns(3)
-        name = c1.text_input("姓名")
-        move_in = c2.date_input("入住日", value=date.today())
-        move_out = c3.date_input("搬出日（沒有就留空）", value=None)
-        if st.form_submit_button("新增"):
-            try:
-                db.add_member(conn, hid, name, move_in, move_out)
-                flash(f"歡迎 {name.strip()} 入住！")
-                st.rerun()
-            except Exception as e:
-                st.error(f"無法新增：{e}")
-
-    if members:
-        st.subheader("修改或刪除成員")
-        who = st.selectbox("選擇成員", members, format_func=lambda m: m["name"], key="edit_who")
-        with st.form(f"edit_member_{who['id']}"):
-            c1, c2, c3 = st.columns(3)
-            new_name = c1.text_input("姓名", value=who["name"])
-            new_in = c2.date_input("入住日", value=who["move_in"])
-            new_out = c3.date_input("搬出日（沒有就留空）", value=who["move_out"])
-            if st.form_submit_button("儲存修改"):
-                try:
-                    db.update_member(conn, hid, who["id"], new_name, new_in, new_out)
-                    st.session_state.pop("result", None)
-                    flash("已更新成員資料")
-                    st.rerun()
-                except ValueError as e:
-                    st.error(f"無法修改：{e}")
-        sure = st.checkbox(f"我確定要刪除「{who['name']}」", key=f"sure_{who['id']}")
-        if st.button("刪除成員", disabled=not sure):
-            try:
-                db.delete_member(conn, hid, who["id"])
-                st.session_state.pop("result", None)
-                flash("已刪除成員")
-                st.rerun()
-            except ValueError as e:
-                st.error(str(e))
+/* 窗戶上的活動小圖示與可點選的外觀（內容由 activity_css 另外產生，不會讓動畫重播） */
+.rl-win { position: relative; }
+.rl-win::before { content: ''; position: absolute; right: -9px; top: -13px; font-size: 15px; line-height: 1; z-index: 3; }
+.rl-win::after  { position: absolute; z-index: 9; }
+@media (prefers-reduced-motion: reduce) {
+  .rl-res { display: none; }
+  .rl-win { animation: none; background: var(--c); } .rl-win span { animation: none; opacity: 1; }
+}
+"""
 
 
-# ---------- 電費計算 (F2, F3) ----------
-elif page == "電費計算":
-    st.header("電費計算")
-    if not members:
-        st.warning("請先到「成員設定」新增成員。")
-        st.stop()
-
-    c1, c2, c3, c4 = st.columns([2, 2, 2, 2])
-    total = c1.number_input("帳單金額（元）", min_value=0, step=100, value=0)
-    start = c2.date_input("期間開始", value=date.today().replace(day=1))
-    end = c3.date_input("期間結束", value=date.today())
-    rule = c4.selectbox("分攤規則", list(calc.RULES), format_func=calc.RULES.get)
-
-    basis_df = None
-    if rule != "equal":
-        label = "入住天數" if rule == "days" else "電表度數"
-        try:
-            default = [calc.days_in_period(m["move_in"], m["move_out"], start, end) if rule == "days" else 0.0
-                       for m in members]
-        except calc.CalcError as e:
-            st.error(str(e))
-            st.stop()
-        st.caption(f"{label}可直接修改；入住天數預設依成員的入住／搬出日自動帶入。")
-        basis_df = st.data_editor(
-            pd.DataFrame({"姓名": names, label: default}), hide_index=True, disabled=["姓名"],
-            key=f"basis_{hid}_{rule}_{start}_{end}", width="stretch")
-
-    pending = db.get_purchases(conn, hid, unsettled_only=True)
-    use_purchases = False
-    if pending:
-        use_purchases = st.checkbox(f"併入未結算的採買（{len(pending)} 筆，共 {sum(p['price'] for p in pending)} 元）", value=True)
-
-    if st.button("計算", type="primary"):
-        try:
-            weights = None if basis_df is None else dict(zip(basis_df["姓名"], basis_df.iloc[:, 1]))
-            amounts = calc.calc_split(total, names, rule, weights)
-            adjust = calc.purchase_adjustment(names, [(p["buyer"], p["price"]) for p in pending]) \
-                if use_purchases else {n: 0 for n in names}
-            prev = (db.get_bills(conn, hid) or [None])[0]
-            st.session_state["result"] = {
-                "hid": hid, "start": start, "end": end, "total": int(total), "rule": rule,
-                "use_purchases": use_purchases,
-                "prev_per_day": per_day(prev["total"], prev["period_start"], prev["period_end"]) if prev else None,
-                "rows": [{"name": n, "basis": None if weights is None else float(weights[n]),
-                          "amount": amounts[n], "adjust": adjust[n], "paid": 0} for n in names]}
-        except calc.CalcError as e:
-            st.session_state.pop("result", None)
-            st.error(f"無法計算：{e}")
-
-    res = st.session_state.get("result")
-    if res and res["hid"] == hid:
-        bill = {"rule": res["rule"], "period_start": res["start"], "period_end": res["end"], "total": res["total"]}
-        today_cost = per_day(res["total"], res["start"], res["end"])
-        cards = [("帳單總額", ui.num(res["total"], suffix=" 元"), f"{res['start']} ～ {res['end']}", ""),
-                 ("平均每日電費", ui.num(round(today_cost), suffix=" 元"), "帳單 ÷ 期間天數", "")]
-        saved_less = False
-        if res["prev_per_day"]:
-            change = (today_cost - res["prev_per_day"]) / res["prev_per_day"] * 100
-            saved_less = change < -0.5
-            if abs(change) < 0.5:
-                cards.append(("與上期比較（每日）", "持平", "和上一期差不多", ""))
-            else:
-                arrow, cls = ("↓", "rl-down") if change < 0 else ("↑", "rl-up")
-                cards.append(("與上期比較（每日）", f"{arrow} {ui.num(abs(round(change)), suffix='%')}",
-                              "🌱 節電成功！" if change < 0 else "用電變多了，一起關燈吧", cls))
-        else:
-            cards.append(("與上期比較（每日）", "第一期", "儲存後，下一期就能比較", ""))
-        st.subheader("本期結果")
-        st.markdown(ui.stat_cards(cards), unsafe_allow_html=True)
-        st.markdown(ui.share_bars([(id_of[r["name"]], r["name"], r["amount"] + r["adjust"]) for r in res["rows"]]),
-                    unsafe_allow_html=True)
-        st.subheader("對帳明細")
-        st.caption(export.statement_caption(bill))
-        st.dataframe(export.make_statement(bill, res["rows"]), hide_index=True, width="stretch")
-        if st.button("儲存本期紀錄"):
-            rows = [{"member_id": id_of[r["name"]], **{k: r[k] for k in ("basis", "amount", "adjust")}}
-                    for r in res["rows"]]
-            db.save_bill(conn, hid, res["start"], res["end"], res["total"], res["rule"], rows,
-                         settle_purchases=res["use_purchases"])
-            st.session_state.pop("result")
-            flash("已儲存本期紀錄，節電成功！可到「歷史帳單」標記收款。" if saved_less
-                  else "已儲存本期紀錄，可到「歷史帳單」標記收款。", balloons=saved_less)
-            st.rerun()
+def inject():
+    st.markdown(f"<style>{CSS}{PANEL_CSS}</style>", unsafe_allow_html=True)
 
 
-# ---------- 歷史帳單 (F4, F7) ----------
-elif page == "歷史帳單":
-    st.header("歷史帳單")
-    bills = db.get_bills(conn, hid)
-    if not bills:
-        st.info("還沒有帳單紀錄。")
-        st.stop()
-    bill = st.selectbox("選擇期別", bills, format_func=lambda b: f"{b['period_start']} ～ {b['period_end']}（{b['total']} 元）")
-    shares = db.get_shares(conn, bill["id"])
-    st.caption(export.statement_caption(bill))
+def esc(x) -> str:
+    return html.escape(str(x), quote=True)
 
-    due = sum(s["amount"] + s["adjust"] for s in shares)
-    got = sum(s["amount"] + s["adjust"] for s in shares if s["paid"])
-    all_paid = all(s["paid"] for s in shares)
-    st.markdown(ui.progress(round(got / due * 100) if due else 100, f"收款進度：已收 {got} / 應收 {due} 元"),
+
+def avatar_of(member_id: int):
+    i = member_id % len(AVATARS)
+    return AVATARS[i], COLORS[i]
+
+
+def num(value, prefix="", suffix=""):
+    """會從 0 跳到 value 的數字。"""
+    return f'{esc(prefix)}<span class="num" style="--to:{int(value)}"></span>{esc(suffix)}'
+
+
+def hero(title, subtitle=""):
+    st.markdown(f'<div class="rl-hero"><div class="house">🏠</div><h1>{esc(title)}</h1><p>{esc(subtitle)}</p></div>',
                 unsafe_allow_html=True)
-    if all_paid:
-        st.success("🎉 這一期已經全部收齊！")
-
-    edit = pd.DataFrame([{"id": s["id"], "姓名": s["name"], "應付": s["amount"] + s["adjust"],
-                          "已付": bool(s["paid"])} for s in shares])
-    edited = st.data_editor(edit, hide_index=True, column_config={"id": None},
-                            disabled=["姓名", "應付"], key=f"paid_{bill['id']}", width="stretch")
-    if st.button("儲存收款狀態"):
-        for _, r in edited.iterrows():
-            db.mark_paid(conn, int(r["id"]), bool(r["已付"]))
-        now_all = bool(edited["已付"].all())
-        flash("全員收齊，這期結清了！" if (now_all and not all_paid) else "已更新收款狀態",
-              balloons=now_all and not all_paid)
-        st.rerun()
-
-    unpaid = [s["name"] for s in shares if not s["paid"]]
-    st.write("**未收款：** " + ("、".join(unpaid) if unpaid else "全部已收齊 ✅"))
-    st.download_button("下載 CSV", export.to_csv(export.make_statement(bill, shares)),
-                       file_name=f"bill_{bill['period_start']}.csv", mime="text/csv")
 
 
-# ---------- 輪值表 (F5) ----------
-elif page == "輪值表":
-    st.header("輪值表")
-    if not members:
-        st.warning("請先到「成員設定」新增成員。")
-        st.stop()
-    week = db.monday_of(date.today())
-    items = [i for i in st.text_input("輪值項目（用逗號分隔）", "廚房,垃圾").replace("，", ",").split(",")]
-    if st.button("產生本週輪值"):
-        db.generate_week_chores(conn, hid, week, items)
-    chores = db.get_chores(conn, hid, week)
-    st.subheader(f"本週（{week} 起）")
-    for c in chores:
-        a, b = st.columns([4, 1])
-        a.write(f"{'✅' if c['done'] else '⬜'} **{c['item']}** —— {c['name']}")
-        if not c["done"] and b.button("完成", key=f"done_{c['id']}"):
-            db.mark_chore_done(conn, c["id"])
-            left = sum(1 for x in chores if not x["done"] and x["id"] != c["id"])
-            flash("本週輪值全部完成，大家辛苦了！" if left == 0 else f"辛苦了，{c['name']}！", balloons=left == 0)
-            st.rerun()
-    if not chores:
-        st.caption("本週尚未產生輪值。")
-    late = db.overdue_chores(conn, hid, date.today())
-    if late:
-        st.subheader("⚠️ 逾期未完成")
-        for c in late:
-            st.markdown(f":red[{c['week_start']} 週　{c['item']} —— {c['name']}]")
-
-    stats = db.chore_stats(conn, hid)
-    if any(s["total"] for s in stats):
-        st.subheader("🧹 打掃排行榜")
-        st.markdown(ui.rank_bars([(s["id"], s["name"], s["done"], s["total"]) for s in stats]), unsafe_allow_html=True)
+def member_cards(members, today: date | None = None) -> str:
+    today = today or date.today()
+    out = []
+    for i, m in enumerate(members):
+        emoji, color = avatar_of(m["id"])
+        living = m["move_out"] is None or m["move_out"] >= today
+        chip = "居住中" if living else "已搬出"
+        chip_color = "#16a34a" if living else "#9ca3af"
+        out.append(
+            f'<div class="rl-card" style="animation-delay:{i*0.08:.2f}s"><div class="rl-member">'
+            f'<div class="rl-av">{sprite(m["id"], color, 3, head_only=True)}</div><div>'
+            f'<div style="font-weight:700">{esc(m["name"])} <span class="rl-chip" style="color:{chip_color}">{chip}</span></div>'
+            f'<div class="sub">入住 {m["move_in"]}' + (f'　搬出 {m["move_out"]}' if m["move_out"] else "") + "</div>"
+            "</div></div></div>")
+    return f'<div class="rl-cards">{"".join(out)}</div>'
 
 
-# ---------- 採買清單 (F6) ----------
-elif page == "採買清單":
-    st.header("採買清單")
-    if not members:
-        st.warning("請先到「成員設定」新增成員。")
-        st.stop()
-    with st.form("add_purchase", clear_on_submit=True):
-        c1, c2, c3 = st.columns(3)
-        item = c1.text_input("品項")
-        buyer = c2.selectbox("代買人", names)
-        price = c3.number_input("金額（元）", min_value=0, step=10)
-        if st.form_submit_button("新增"):
-            try:
-                db.add_purchase(conn, hid, item, id_of[buyer], price)
-                flash(f"已登記：{item.strip()}")
-                st.rerun()
-            except Exception as e:
-                st.error(f"無法新增：{e}")
-    purchases = db.get_purchases(conn, hid)
-    if purchases:
-        st.dataframe(pd.DataFrame([{"品項": p["item"], "代買人": p["buyer"], "金額": p["price"],
-                                    "狀態": "已併入帳單" if p["bill_id"] else "未結算"} for p in purchases]),
-                     hide_index=True, width="stretch")
+def stat_cards(cards) -> str:
+    """cards: [(標籤, 值的 HTML, 副標, 值的 css class 或 '')]"""
+    out = []
+    for i, (lab, val, sub, cls) in enumerate(cards):
+        out.append(f'<div class="rl-card" style="animation-delay:{i*0.1:.1f}s"><div class="lab">{esc(lab)}</div>'
+                   f'<div class="val {cls}">{val}</div><div class="sub">{esc(sub)}</div></div>')
+    return f'<div class="rl-cards">{"".join(out)}</div>'
+
+
+def share_bars(rows) -> str:
+    """rows: [(成員 id, 姓名, 應付金額)]，長條會從 0 長出來。"""
+    top = max([abs(a) for _, _, a in rows] + [1])
+    out = []
+    for i, (mid, name, amount) in enumerate(rows):
+        emoji, color = avatar_of(mid)
+        w = max(0, amount) / top * 100
+        out.append(f'<div class="rl-row" style="animation-delay:{i*0.1:.1f}s"><div class="who">{emoji} {esc(name)}</div>'
+                   f'<div class="track"><div class="bar" style="--w:{w:.1f}%;background:{color};animation-delay:{i*0.1:.1f}s"></div></div>'
+                   f'<div class="amt">{num(amount, suffix=" 元")}</div></div>')
+    return "".join(out)
+
+
+def progress(percent: int, text: str) -> str:
+    p = max(0, min(100, int(percent)))
+    return (f'<div class="rl-prog"><div style="--w:{p}%"></div></div>'
+            f'<div style="font-size:.85rem">{esc(text)}　<b>{num(p, suffix="%")}</b></div>')
+
+
+def rank_bars(rows) -> str:
+    """打掃排行榜。rows: [(成員 id, 姓名, 完成次數, 被排到的次數)]，已依完成次數排序。"""
+    top = max([r[2] for r in rows] + [1])
+    out = []
+    for i, (mid, name, done, total) in enumerate(rows):
+        emoji, color = avatar_of(mid)
+        medal = MEDALS[i] if i < 3 and done > 0 else "　"
+        out.append(f'<div class="rl-row" style="animation-delay:{i*0.1:.1f}s"><div class="who">{medal} {emoji} {esc(name)}</div>'
+                   f'<div class="track"><div class="bar" style="--w:{done/top*100:.1f}%;background:{color};animation-delay:{i*0.1:.1f}s"></div></div>'
+                   f'<div class="amt">{done}/{total} 次</div></div>')
+    return "".join(out)
+
+
+MAX_RESIDENTS = 12
+
+SKINS = ["#f1c27d", "#c68642", "#8d5524", "#e0ac69"]
+HAIRS = ["#2b2230", "#4a2c17", "#1f2937", "#6b3e1f"]
+_SPRITE = [  # 12 x 15 像素；H 頭髮 S 皮膚 E 眼睛 T 上衣 P 褲子 B 鞋
+    "...HHHHHH...", "..HHHHHHHH..", "..HSSSSSSH..", "..SSESSESS..", "..SSSSSSSS..",
+    "...SSSSSS...", "....SSSS....", ".SSTTTTTTSS.", ".STTTTTTTTS.", ".STTTTTTTTS.",
+    "..TTTTTTTT..", "..PPPPPPPP..", "..PPP..PPP..", "..PPP..PPP..", "..BBB..BBB..",
+]
+
+
+def sprite(member_id: int, color: str, scale: int = 3, head_only: bool = False) -> str:
+    """用 SVG 方塊畫的像素小人；上衣是成員專屬顏色，膚色與髮色依成員編號變化。"""
+    pal = {"H": HAIRS[(member_id // 2) % 4], "S": SKINS[member_id % 4], "E": "#1b2333", "T": color, "P": "#2d3a5c", "B": "#1b2333"}
+    rows = _SPRITE[:6] if head_only else _SPRITE
+    rects = []
+    for y, row in enumerate(rows):
+        x = 0
+        while x < len(row):
+            ch = row[x]
+            if ch == ".":
+                x += 1
+                continue
+            x2 = x
+            while x2 < len(row) and row[x2] == ch:
+                x2 += 1
+            rects.append(f'<rect x="{x}" y="{y}" width="{x2 - x}" height="1" fill="{pal[ch]}"/>')
+            x = x2
+    h = len(rows)
+    return (f'<svg width="{12 * scale}" height="{h * scale}" viewBox="0 0 12 {h}" shape-rendering="crispEdges" '
+            f'xmlns="http://www.w3.org/2000/svg">{"".join(rects)}</svg>')
+
+
+def _skyline() -> str:
+    """固定的城市剪影（不隨機，每次看到的都一樣）。"""
+    spec = [(4, 60, 46), (62, 90, 56), (128, 54, 40), (176, 110, 62), (248, 74, 50), (310, 100, 56), (376, 120, 58),
+            (444, 66, 56), (510, 84, 52), (570, 52, 44), (620, 104, 56), (686, 70, 40)]
+    return '<div class="rl-sky">' + "".join(f'<i style="left:{x}px;height:{h}px;width:{w}px"></i>' for x, h, w in spec) + "</div>"
+
+
+def house_scene(members, nonce=0) -> str:
+    """像素風房子動畫：有幾位成員就有幾個小人依序走進門，進門後各自的窗戶亮起（最多顯示 12 位）。"""
+    shown = members[:MAX_RESIDENTS]
+    n = len(members)
+    residents, wins = [], []
+    for i, m in enumerate(shown):
+        _, color = avatar_of(m["id"])
+        d = 0.6 + i * 0.9                     # 這位開始走的時間（秒）
+        residents.append(f'<div class="rl-res" title="{esc(m["name"])}" style="--c:{color};--d:{d:.2f}s">{sprite(m["id"], color, 3)}</div>')
+        wins.append(f'<div class="rl-win" data-m="{int(m["id"])}" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{sprite(m["id"], color, 2, head_only=True)}</span></div>')
+    dense = " rl-dense" if len(shown) > 8 else ""
+    extra = f"　（只顯示前 {MAX_RESIDENTS} 位）" if n > MAX_RESIDENTS else ""
+    return (f'<div class="rl-scene rl-p{int(nonce) % 2}{dense}">{_skyline()}<div class="rl-ground"></div>'
+            f'<div class="rl-house"><div class="rl-roof"><i></i><i></i><i></i></div><div class="rl-wall"><div class="rl-wins">{"".join(wins)}</div>'
+            f'<div class="rl-door"></div></div></div>{"".join(residents)}</div>'
+            f'<div class="rl-count">🏠 {num(n)} 位住戶已入住{esc(extra)}</div>')
+
+
+# ---------- 住戶活動 ----------
+ACTIVITIES = {
+    "sleep": ("😴", "正在睡覺"), "wash": ("🪥", "梳洗中"), "cook": ("🍳", "煮飯中"), "eat": ("🍜", "吃飯中"),
+    "study": ("📚", "念書中"), "game": ("🎮", "打電動"), "music": ("🎧", "聽音樂"), "shower": ("🚿", "洗澡中"),
+    "laundry": ("🧺", "洗衣服"), "clean": ("🧹", "打掃中"),
+}
+_DAY_POOL = ["study", "game", "music", "shower", "laundry", "study", "clean"]
+
+
+def activity_of(member_id: int, hour: int, override: str | None = None) -> str:
+    """依照一天中的時間決定每位住戶現在在做什麼（同一時間每次看到都一樣）；使用者按「換個活動」會用 override。"""
+    if override in ACTIVITIES:
+        return override
+    if hour >= 23 or hour < 6:
+        return "sleep"
+    if hour in (6, 7):
+        return "wash"
+    if hour in (12, 18, 19):
+        return "cook" if (member_id + hour) % 2 == 0 else "eat"
+    return _DAY_POOL[(member_id * 3 + hour) % len(_DAY_POOL)]
+
+
+def activity_css(members, acts: dict, selected=None) -> str:
+    """每位住戶窗戶上的活動圖示；被點選的那位會放大並出現對話框。只用 CSS，不更動場景 HTML。"""
+    rules = []
+    for m in members[:MAX_RESIDENTS]:
+        emoji, text = ACTIVITIES[acts[m["id"]]]
+        i = int(m["id"])
+        rules.append(f'.rl-win[data-m="{i}"]::before {{ content: "{emoji}"; }}')
+        if selected == m["id"]:
+            rules.append(f'.rl-win[data-m="{i}"] {{ outline: 3px solid #fbbf24; outline-offset: 3px; transform: scale(1.25); z-index: 8; }}')
+            rules.append(f'.rl-win[data-m="{i}"]::after {{ content: "{emoji} {text}"; left: 50%; bottom: 46px; transform: translateX(-50%); '
+                         f'background: #fde68a; color: #1b2333; border: 2px solid #1b2333; padding: 2px 8px; font-size: 13px; font-weight: 700; white-space: nowrap; }}')
+    return "<style>" + "".join(rules) + "</style>"
+
+
+def member_panel(m, activity_key: str, chore_text: str) -> str:
+    emoji, text = ACTIVITIES[activity_key]
+    _, color = avatar_of(m["id"])
+    return (f'<div class="rl-panel" style="--c:{color}"><div class="rl-av big">{sprite(m["id"], color, 4, head_only=True)}</div>'
+            f'<div><b class="nm">{esc(m["name"])}</b><div class="ac">{emoji} {esc(text)}</div><div class="ch">{esc(chore_text)}</div></div></div>')
+
+
+PANEL_CSS = """
+.rl-panel { display: flex; gap: 14px; align-items: center; padding: 12px 16px; margin: .4rem 0 .6rem; background: #fde68a;
+  border: 3px solid #1b2333; box-shadow: 4px 4px 0 #1b2333; animation: pop .35s steps(4) both; }
+.rl-panel .big { width: 72px; height: 72px; }
+.rl-panel .nm { font-size: 1.25rem; } .rl-panel .ac { font-size: 1.05rem; margin-top: 2px; } .rl-panel .ch { font-size: .9rem; opacity: .8; }
+"""
+
+# ---------- 每頁一個主色 ----------
+PAGE_COLORS = {
+    "成員設定": ("#0b7a65", "#cdeee3"), "電費計算": ("#c27a00", "#fbe3b0"), "歷史帳單": ("#4c5bd4", "#d6daf8"),
+    "輪值表": ("#c2255c", "#f8d3e2"), "採買清單": ("#0b78b8", "#cde6f6"),
+}
+
+
+def page_theme(page: str):
+    ac, tint = PAGE_COLORS.get(page, PAGE_COLORS["成員設定"])
+    st.markdown(f"""<style>
+.stApp {{ background: linear-gradient(180deg, {tint} 0, #eceff5 520px) !important; }}
+[data-testid="stSidebar"] {{ background: {tint} !important; border-right: 3px solid {ac}; }}
+.stApp h2 {{ border-left: 10px solid {ac}; padding: .2rem .8rem; background: linear-gradient(90deg, {tint}, transparent); }}
+.stApp h3 {{ color: {ac}; }}
+.stButton > button:hover, .stFormSubmitButton > button:hover {{ background: {tint}; }}
+.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{ background: {ac}; color: #fff; }}
+.rl-card {{ border-color: {ac}; box-shadow: 3px 3px 0 {ac}; background: {tint}; }}
+[data-testid="stForm"] {{ border-color: {ac}; background: rgba(0,0,0,.025); }}
+</style>""", unsafe_allow_html=True)
+
 
