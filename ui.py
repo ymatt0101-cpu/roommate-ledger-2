@@ -22,9 +22,14 @@ CSS = """
 @keyframes shine  { from { background-position: 0 0; } to { background-position: 200% 0; } }
 
 .block-container { animation: fadeUp .55s ease both; }
-.stButton > button, .stDownloadButton > button { transition: transform .15s ease, box-shadow .15s ease; }
-.stButton > button:hover, .stDownloadButton > button:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(13,148,136,.28); }
-.stButton > button:active { transform: translateY(0) scale(.98); }
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+  border: 2px solid #1b2333; border-radius: 0; box-shadow: 3px 3px 0 #1b2333; font-weight: 700;
+  transition: transform .12s steps(2), box-shadow .12s steps(2); }
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+  transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #1b2333; border-color: #1b2333; }
+.stButton > button:active, .stFormSubmitButton > button:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #1b2333; }
+[data-baseweb="input"], [data-baseweb="select"] > div, [data-baseweb="base-input"] { border-radius: 0 !important; }
+[data-testid="stForm"] { border: 2px solid #bcc6dc; border-radius: 0; }
 
 .num { --n: 0; animation: cnt 1.2s cubic-bezier(.2,.8,.2,1) forwards; counter-reset: n var(--n); }
 .num::after { content: counter(n); }
@@ -35,16 +40,16 @@ CSS = """
   -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 4s linear infinite; }
 
 .rl-cards { display: flex; flex-wrap: wrap; gap: .8rem; margin: .4rem 0 1rem; }
-.rl-card { flex: 1 1 150px; border: 1px solid rgba(13,148,136,.28); background: rgba(13,148,136,.07); border-radius: 14px;
+.rl-card { flex: 1 1 150px; border: 2px solid #bcc6dc; background: rgba(11,122,101,.07); border-radius: 0; box-shadow: 3px 3px 0 #bcc6dc;
   padding: .8rem 1rem; animation: pop .5s ease both; transition: transform .2s ease, box-shadow .2s ease; }
-.rl-card:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0,0,0,.12); }
+.rl-card:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #8794b3; }
 .rl-card .lab { font-size: .8rem; opacity: .7; }
 .rl-card .val { font-size: 1.7rem; font-weight: 700; line-height: 1.3; }
 .rl-card .sub { font-size: .78rem; opacity: .7; }
 .rl-up { color: #ef4444; } .rl-down { color: #16a34a; }
 
 .rl-member { display: flex; align-items: center; gap: .7rem; min-width: 190px; }
-.rl-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 1.6rem; color: #fff; flex: none; }
+.rl-av { width: 46px; height: 46px; display: grid; place-items: center; flex: none; background: rgba(11,122,101,.12); border: 2px solid #1b2333; overflow: hidden; }
 .rl-chip { font-size: .7rem; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; opacity: .85; }
 
 .rl-row { display: flex; align-items: center; gap: .7rem; margin: .45rem 0; animation: fadeUp .5s ease both; }
@@ -55,40 +60,39 @@ CSS = """
 .rl-prog { height: 18px; border-radius: 9px; background: rgba(128,128,128,.18); overflow: hidden; margin: .3rem 0 .2rem; }
 .rl-prog > div { height: 100%; width: var(--w); background: linear-gradient(90deg,#0d9488,#22c55e); border-radius: 9px; animation: grow 1.2s ease both; }
 
-/* ===== 住進房子動畫（全部用有顏色的底，不使用白色） ===== */
-@keyframes walkX  { from { left: -60px; } to { left: calc(50% - 21px); } }
-@keyframes bob    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-@keyframes enter  { to { transform: scale(0) translateY(-14px); opacity: 0; } }
-@keyframes lightUp{ from { background: #475569; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 14px 3px var(--c); } }
-@keyframes faceIn { from { opacity: 0; transform: scale(.2); } 70% { transform: scale(1.25); } to { opacity: 1; transform: scale(1); } }
-@keyframes drift  { from { transform: translateX(-30px); } to { transform: translateX(30px); } }
+/* ===== 住進房子動畫（像素風；全部用有顏色的底，不使用白色） ===== */
+@keyframes walkX  { from { left: -60px; } to { left: calc(50% - 18px); } }
+@keyframes bob    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes enter  { to { transform: scale(0); opacity: 0; } }
+@keyframes lightUp{ from { background: #3b4764; box-shadow: none; } to { background: var(--c); box-shadow: 0 0 0 3px #1b2333 inset, 0 0 12px 2px var(--c); } }
+@keyframes faceIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-.rl-scene { position: relative; height: 300px; max-width: 700px; margin: .4rem auto 1rem; border-radius: 18px; overflow: hidden;
-  background: linear-gradient(#8ecbff 0%, #cfe8ff 55%, #ffd9a0 100%); border: 2px solid #5aa7e6; }
-.rl-sun   { position: absolute; top: 10px; right: 22px; font-size: 2.2rem; }
-.rl-cloud { position: absolute; font-size: 2.4rem; animation: drift 9s ease-in-out infinite alternate; }
-.rl-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(#5fbf6a, #3f9d4d); }
-.rl-house { position: absolute; left: 50%; bottom: 40px; width: 300px; margin-left: -150px; }
-.rl-roof  { width: 0; height: 0; border-left: 170px solid transparent; border-right: 170px solid transparent; border-bottom: 74px solid #e8590c;
-  margin-left: -10px; filter: drop-shadow(0 3px 0 #9c3a08); }
-.rl-wall  { position: relative; height: 170px; background: #f4a261; border: 3px solid #c97b3d; border-top: 0; }
+.rl-scene { position: relative; height: 290px; max-width: 720px; margin: .4rem auto 1rem; overflow: hidden;
+  background: linear-gradient(#bcd6f0 0 45%, #cfe2f5 45% 100%); border: 3px solid #1b2333; box-shadow: 5px 5px 0 #1b2333; image-rendering: pixelated; }
+.rl-sky   { position: absolute; left: 0; right: 0; bottom: 56px; height: 120px; }
+.rl-sky i { position: absolute; bottom: 0; background: #b8c5db; }
+.rl-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: #7b89a6; border-top: 3px solid #1b2333; }
+.rl-ground::after { content: ''; position: absolute; left: 0; right: 0; top: 26px; height: 6px;
+  background: repeating-linear-gradient(90deg, #0b7a65 0 6px, transparent 6px 64px); }
+.rl-house { position: absolute; left: 50%; bottom: 56px; width: 300px; margin-left: -150px; }
+.rl-roof  { position: relative; height: 66px; }
+.rl-roof i { position: absolute; left: 50%; height: 22px; background: #c0392b; border: 3px solid #1b2333; border-bottom: 0; transform: translateX(-50%); }
+.rl-roof i:nth-child(1) { top: 44px; width: 320px; } .rl-roof i:nth-child(2) { top: 22px; width: 250px; } .rl-roof i:nth-child(3) { top: 0; width: 180px; }
+.rl-wall  { position: relative; height: 170px; background: #e9a35e; border: 3px solid #1b2333; }
 .rl-wins  { position: absolute; top: 14px; left: 0; right: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 36px; }
-.rl-win   { width: 34px; height: 34px; border-radius: 7px; border: 3px solid #8a5a2b; background: #475569; display: grid; place-items: center; font-size: 1.15rem;
-  animation: lightUp .5s ease both; animation-delay: var(--t); }
-.rl-win span { opacity: 0; animation: faceIn .5s ease both; animation-delay: var(--t); }
-.rl-dense .rl-win { width: 28px; height: 28px; font-size: .95rem; }
-.rl-dense .rl-wins { padding: 0 14px; gap: 6px; }
-.rl-door  { position: absolute; left: 50%; bottom: 0; width: 42px; height: 64px; margin-left: -21px; background: #7c4a21; border-radius: 21px 21px 0 0; border: 3px solid #5a3414; border-bottom: 0; }
-.rl-door::after { content: ''; position: absolute; right: 7px; top: 34px; width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; }
-.rl-res   { position: absolute; bottom: 38px; left: -60px; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem;
-  background: var(--c); border: 3px solid rgba(0,0,0,.18); z-index: 5;
-  animation: walkX 1.5s linear both, bob .375s ease-in-out 4, enter .35s ease-in forwards;
+.rl-win   { width: 34px; height: 34px; border: 3px solid #1b2333; background: #3b4764; display: grid; place-items: center;
+  animation: lightUp .4s steps(4) both; animation-delay: var(--t); }
+.rl-win span { display: block; line-height: 0; opacity: 0; animation: faceIn .4s steps(4) both; animation-delay: var(--t); }
+.rl-dense .rl-win { width: 28px; height: 28px; } .rl-dense .rl-wins { padding: 0 14px; gap: 6px; }
+.rl-door  { position: absolute; left: 50%; bottom: 0; width: 44px; height: 66px; margin-left: -22px; background: #7c4a21; border: 3px solid #1b2333; border-bottom: 0; }
+.rl-door::after { content: ''; position: absolute; right: 6px; top: 34px; width: 6px; height: 6px; background: #fbbf24; }
+.rl-res   { position: absolute; bottom: 50px; left: -60px; width: 36px; z-index: 5; line-height: 0;
+  animation: walkX 1.5s linear both, bob .375s steps(2) 4, enter .3s steps(3) forwards;
   animation-delay: var(--d), var(--d), calc(var(--d) + 1.5s); }
 .rl-count { text-align: center; font-weight: 700; margin-bottom: .6rem; }
 @media (prefers-reduced-motion: reduce) {
   .rl-res { display: none; }
   .rl-win { animation: none; background: var(--c); } .rl-win span { animation: none; opacity: 1; }
-  .rl-cloud { animation: none; }
 }
 """
 
@@ -126,7 +130,7 @@ def member_cards(members, today: date | None = None) -> str:
         chip_color = "#16a34a" if living else "#9ca3af"
         out.append(
             f'<div class="rl-card" style="animation-delay:{i*0.08:.2f}s"><div class="rl-member">'
-            f'<div class="rl-av" style="background:{color}">{emoji}</div><div>'
+            f'<div class="rl-av">{sprite(m["id"], color, 3, head_only=True)}</div><div>'
             f'<div style="font-weight:700">{esc(m["name"])} <span class="rl-chip" style="color:{chip_color}">{chip}</span></div>'
             f'<div class="sub">入住 {m["move_in"]}' + (f'　搬出 {m["move_out"]}' if m["move_out"] else "") + "</div>"
             "</div></div></div>")
@@ -176,22 +180,57 @@ def rank_bars(rows) -> str:
 
 MAX_RESIDENTS = 12
 
+SKINS = ["#f1c27d", "#c68642", "#8d5524", "#e0ac69"]
+HAIRS = ["#2b2230", "#4a2c17", "#1f2937", "#6b3e1f"]
+_SPRITE = [  # 12 x 15 像素；H 頭髮 S 皮膚 E 眼睛 T 上衣 P 褲子 B 鞋
+    "...HHHHHH...", "..HHHHHHHH..", "..HSSSSSSH..", "..SSESSESS..", "..SSSSSSSS..",
+    "...SSSSSS...", "....SSSS....", ".SSTTTTTTSS.", ".STTTTTTTTS.", ".STTTTTTTTS.",
+    "..TTTTTTTT..", "..PPPPPPPP..", "..PPP..PPP..", "..PPP..PPP..", "..BBB..BBB..",
+]
+
+
+def sprite(member_id: int, color: str, scale: int = 3, head_only: bool = False) -> str:
+    """用 SVG 方塊畫的像素小人；上衣是成員專屬顏色，膚色與髮色依成員編號變化。"""
+    pal = {"H": HAIRS[(member_id // 2) % 4], "S": SKINS[member_id % 4], "E": "#1b2333", "T": color, "P": "#2d3a5c", "B": "#1b2333"}
+    rows = _SPRITE[:6] if head_only else _SPRITE
+    rects = []
+    for y, row in enumerate(rows):
+        x = 0
+        while x < len(row):
+            ch = row[x]
+            if ch == ".":
+                x += 1
+                continue
+            x2 = x
+            while x2 < len(row) and row[x2] == ch:
+                x2 += 1
+            rects.append(f'<rect x="{x}" y="{y}" width="{x2 - x}" height="1" fill="{pal[ch]}"/>')
+            x = x2
+    h = len(rows)
+    return (f'<svg width="{12 * scale}" height="{h * scale}" viewBox="0 0 12 {h}" shape-rendering="crispEdges" '
+            f'xmlns="http://www.w3.org/2000/svg">{"".join(rects)}</svg>')
+
+
+def _skyline() -> str:
+    """固定的城市剪影（不隨機，每次看到的都一樣）。"""
+    spec = [(4, 60, 46), (62, 90, 56), (128, 54, 40), (176, 110, 62), (248, 74, 50), (310, 100, 56), (376, 120, 58),
+            (444, 66, 56), (510, 84, 52), (570, 52, 44), (620, 104, 56), (686, 70, 40)]
+    return '<div class="rl-sky">' + "".join(f'<i style="left:{x}px;height:{h}px;width:{w}px"></i>' for x, h, w in spec) + "</div>"
+
 
 def house_scene(members, nonce=0) -> str:
-    """房子動畫：有幾位成員就有幾個角色依序走進門，進門後各自的窗戶亮起來（最多顯示 12 位）。"""
+    """像素風房子動畫：有幾位成員就有幾個小人依序走進門，進門後各自的窗戶亮起（最多顯示 12 位）。"""
     shown = members[:MAX_RESIDENTS]
     n = len(members)
     residents, wins = [], []
     for i, m in enumerate(shown):
-        emoji, color = avatar_of(m["id"])
+        _, color = avatar_of(m["id"])
         d = 0.6 + i * 0.9                     # 這位開始走的時間（秒）
-        residents.append(f'<div class="rl-res" title="{esc(m["name"])}" style="--c:{color};--d:{d:.2f}s">{emoji}</div>')
-        wins.append(f'<div class="rl-win" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{emoji}</span></div>')
+        residents.append(f'<div class="rl-res" title="{esc(m["name"])}" style="--c:{color};--d:{d:.2f}s">{sprite(m["id"], color, 3)}</div>')
+        wins.append(f'<div class="rl-win" title="{esc(m["name"])}" style="--c:{color};--t:{d + 1.5:.2f}s"><span>{sprite(m["id"], color, 2, head_only=True)}</span></div>')
     dense = " rl-dense" if len(shown) > 8 else ""
     extra = f"　（只顯示前 {MAX_RESIDENTS} 位）" if n > MAX_RESIDENTS else ""
-    return (f'<!-- k{int(nonce)} --><div class="rl-scene{dense}"><div class="rl-sun">☀️</div>'
-            '<div class="rl-cloud" style="top:16px;left:8%">☁️</div><div class="rl-cloud" style="top:52px;left:62%;animation-duration:12s">☁️</div>'
-            '<div class="rl-ground"></div>'
-            f'<div class="rl-house"><div class="rl-roof"></div><div class="rl-wall"><div class="rl-wins">{"".join(wins)}</div>'
+    return (f'<!-- k{int(nonce)} --><div class="rl-scene{dense}">{_skyline()}<div class="rl-ground"></div>'
+            f'<div class="rl-house"><div class="rl-roof"><i></i><i></i><i></i></div><div class="rl-wall"><div class="rl-wins">{"".join(wins)}</div>'
             f'<div class="rl-door"></div></div></div>{"".join(residents)}</div>'
-            f'<div class="rl-count">🏠 {num(n)} 位室友已入住{esc(extra)}</div>')
+            f'<div class="rl-count">🏠 {num(n)} 位住戶已入住{esc(extra)}</div>')
