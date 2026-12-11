@@ -341,3 +341,56 @@ PAGE_COLORS = {
 def page_theme(page: str):
     """已取消每頁不同顏色，所有頁面沿用原本的配色（保留此函式讓 app.py 不用改）。"""
     return None
+
+
+# ---------- 深色模式 ----------
+DARK_CSS = """
+html body .stApp { background: #0f1424 !important; }
+html body .stApp [data-testid="stSidebar"] { background: #0b1020 !important; border-right: 3px solid #2e3a63 !important; }
+html body .stApp [data-testid="stHeader"] { background: transparent !important; }
+html body .stApp, html body .stApp p, html body .stApp span, html body .stApp label, html body .stApp li, html body .stApp h1,
+html body .stApp h2, html body .stApp h3, html body .stApp h4, html body .stApp [data-testid="stSidebar"] *,
+html body .stApp [data-testid="stWidgetLabel"] *, html body .stApp [data-testid="stMarkdownContainer"] *,
+html body .stApp [data-testid="stCaptionContainer"] *, html body .stApp [data-testid="stHeader"] *,
+html body .stApp [data-testid="stAlert"], html body .stApp [data-testid="stAlert"] *, html body .stApp .rl-count { color: #e8ecf6 !important; }
+html body .stApp [data-baseweb="input"], html body .stApp [data-baseweb="base-input"], html body .stApp [data-baseweb="select"] > div,
+html body .stApp input, html body .stApp textarea, html body .stApp [data-testid="stDateInput"] div, html body .stApp [data-testid="stDateInput"] input,
+html body .stApp [data-testid="stNumberInput"] div, html body .stApp [data-testid="stNumberInput"] input,
+html body .stApp [data-testid="stTextInput"] div, html body .stApp [data-testid="stSelectbox"] div[data-baseweb="select"] div
+ { background-color: #0b0f1c !important; color: #e8ecf6 !important; -webkit-text-fill-color: #e8ecf6; }
+html body .stApp [data-baseweb="input"] { border: 2px solid #2e3a63 !important; }
+html body .stApp [data-baseweb="select"] *, html body .stApp [data-testid="stDateInput"] * { color: #e8ecf6 !important; }
+html body [data-baseweb="popover"] *, html body [data-baseweb="calendar"] *, html body [data-baseweb="menu"] * { background: #171e33 !important; color: #e8ecf6 !important; }
+html body [data-baseweb="menu"] li:hover, html body [role="option"]:hover { background: #2e3a63 !important; }
+html body .stApp button[kind="secondary"], html body .stApp .stDownloadButton button,
+html body .stApp [data-testid="stFormSubmitButton"] button:not([kind="primaryFormSubmit"]) { background: #171e33 !important; border: 2px solid #e8ecf6 !important; box-shadow: 3px 3px 0 #2e3a63 !important; }
+html body .stApp button[kind="secondary"] *, html body .stApp .stDownloadButton button *,
+html body .stApp [data-testid="stFormSubmitButton"] button:not([kind="primaryFormSubmit"]) * { color: #e8ecf6 !important; }
+html body .stApp button[kind="primary"], html body .stApp button[kind="primaryFormSubmit"] { background: #3fd9c0 !important; border-color: #3fd9c0 !important; }
+html body .stApp button[kind="primary"] *, html body .stApp button[kind="primaryFormSubmit"] * { color: #0f1424 !important; }
+html body .stApp [data-testid="stNumberInput"] button { background: #2e3a63 !important; }
+html body .stApp [data-testid="stRadio"] label > div:first-child { background-color: #0b0f1c !important; border: 2px solid #8b97bd !important; }
+html body .stApp [data-testid="stRadio"] label:has(input:checked) > div:first-child { background-color: #3fd9c0 !important; border-color: #3fd9c0 !important; }
+html body .stApp [data-testid="stCheckbox"] label > span:first-child { background-color: #0b0f1c !important; border: 2px solid #8b97bd !important; }
+html body .stApp [data-testid="stRadio"] [data-baseweb="radio"] > div:first-child { background-color: #0b0f1c !important; border: 2px solid #8b97bd !important; }
+html body .stApp [data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) > div:first-child { background-color: #3fd9c0 !important; border-color: #3fd9c0 !important; }
+html body .stApp [data-baseweb="select"] svg { fill: #e8ecf6 !important; }
+html body .stApp [data-baseweb="select"] > div > div { background-color: #0b0f1c !important; }
+html body .stApp [data-testid="stForm"] { border-color: #2e3a63 !important; background: #171e33 !important; }
+html body .stApp .rl-card { background: #171e33 !important; border-color: #2e3a63 !important; box-shadow: 3px 3px 0 #2e3a63 !important; }
+html body .stApp .rl-av { background: #0b0f1c !important; border-color: #e8ecf6 !important; }
+html body .stApp [data-testid="stDataFrame"] { filter: invert(1) hue-rotate(180deg); }
+html body .stApp .rl-scene { background: linear-gradient(#141b3d 0 45%, #1d2a57 45% 100%); border-color: #e8ecf6; box-shadow: 5px 5px 0 #2e3a63; }
+html body .stApp .rl-sky i { background: #2a3560; }
+html body .stApp .rl-ground { background: #2b3558; border-top-color: #e8ecf6; }
+html body .stApp .rl-wall { background: #c9824a; }
+html body .stApp .rl-panel, html body .stApp .rl-panel * { color: #1b2333 !important; }
+"""
+
+
+def apply_mode(dark: bool):
+    """深色模式：在淺色樣式後面再蓋一層深色樣式；淺色模式不加任何東西。"""
+    if dark:
+        st.markdown(f"<style>{DARK_CSS}</style>", unsafe_allow_html=True)
+式讓 app.py 不用改）。"""
+    return None
