@@ -339,14 +339,5 @@ PAGE_COLORS = {
 
 
 def page_theme(page: str):
-    ac, tint = PAGE_COLORS.get(page, PAGE_COLORS["成員設定"])
-    st.markdown(f"""<style>
-.stApp {{ background: linear-gradient(180deg, {tint} 0, #eceff5 520px) !important; }}
-[data-testid="stSidebar"] {{ background: {tint} !important; border-right: 3px solid {ac}; }}
-.stApp h2 {{ border-left: 10px solid {ac}; padding: .2rem .8rem; background: linear-gradient(90deg, {tint}, transparent); }}
-.stApp h3 {{ color: {ac}; }}
-.stButton > button:hover, .stFormSubmitButton > button:hover {{ background: {tint}; }}
-.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {{ background: {ac}; color: #fff; }}
-.rl-card {{ border-color: {ac}; box-shadow: 3px 3px 0 {ac}; background: {tint}; }}
-[data-testid="stForm"] {{ border-color: {ac}; background: rgba(0,0,0,.025); }}
-</style>""", unsafe_allow_html=True)
+    """已取消每頁不同顏色，所有頁面沿用原本的配色（保留此函式讓 app.py 不用改）。"""
+    return None
