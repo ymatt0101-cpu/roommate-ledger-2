@@ -95,6 +95,10 @@ id_of = {m["name"]: m["id"] for m in members}
 if page == "成員設定":
     st.header("成員設定")
     if members:
+        st.markdown(ui.house_scene(members, st.session_state.get("scene_k", 0)), unsafe_allow_html=True)
+        if st.button("🔁 再播一次"):
+            st.session_state["scene_k"] = st.session_state.get("scene_k", 0) + 1
+            st.rerun()
         st.markdown(ui.member_cards(members), unsafe_allow_html=True)
     else:
         st.info("還沒有成員，請先新增。")
