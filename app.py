@@ -12,6 +12,7 @@ import ui
 
 st.set_page_config(page_title="室友帳本", page_icon="🏠", layout="wide")
 ui.inject()
+ui.apply_mode(st.session_state.get("dark", False))
 conn = db.get_conn()
 db.init_db(conn)
 
@@ -90,6 +91,10 @@ if st.sidebar.button("登出"):
     st.rerun()
 page = st.sidebar.radio("頁面", PAGES)
 ui.page_theme(page)
+_dark = st.session_state.get("dark", False)
+if st.sidebar.button("☀️ 切換淺色模式" if _dark else "🌙 切換深色模式"):
+    st.session_state["dark"] = not _dark
+    st.rerun()
 
 members = db.get_members(conn, hid)
 names = [m["name"] for m in members]
