@@ -57,12 +57,16 @@ if "hid" not in st.session_state:
             name = st.text_input("自訂房間名稱", help="最多 30 個字，不能和別人重複")
             pw = st.text_input("設定密碼（至少 4 個字元）", type="password")
             pw2 = st.text_input("再輸入一次密碼", type="password")
-            if st.form_submit_button("建立並進入", type="primary"):
+            me = st.text_input("你的名字", help="建立後你會第一個住進這間房")
+            if st.form_submit_button("新增並入住", type="primary"):
                 if pw != pw2:
                     st.error("兩次輸入的密碼不一樣")
+                elif not me.strip():
+                    st.error("請輸入你的名字")
                 else:
                     try:
                         st.session_state["hid"] = db.add_house(conn, name, pw)
+                        db.add_member(conn, st.session_state["hid"], me.strip(), date.today())
                         flash("房間建立完成，歡迎入住！", balloons=True)
                         st.rerun()
                     except ValueError as e:
@@ -323,3 +327,4 @@ elif page == "採買清單":
         st.dataframe(pd.DataFrame([{"品項": p["item"], "代買人": p["buyer"], "金額": p["price"],
                                     "狀態": "已併入帳單" if p["bill_id"] else "未結算"} for p in purchases]),
                      hide_index=True, width="stretch")
+
