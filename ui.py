@@ -295,6 +295,36 @@ def member_panel(m, activity_key: str, chore_text: str) -> str:
 
 
 PANEL_CSS = """
+/* 不管裝置是深色或淺色模式，都固定成「淺底深字」，避免字看不見 */
+.stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+[data-testid="stSidebar"] *, [data-testid="stWidgetLabel"] *, [data-testid="stMarkdownContainer"] *,
+[data-testid="stCaptionContainer"] *, [data-testid="stExpander"] summary * { color: #1b2333; }
+.stApp [data-baseweb="input"], .stApp [data-baseweb="base-input"], .stApp [data-baseweb="select"] > div,
+.stApp input, .stApp textarea { background: #f4f6fb !important; color: #1b2333 !important; -webkit-text-fill-color: #1b2333; }
+.stApp [data-baseweb="input"] { border: 2px solid #1b2333 !important; }
+.stApp [data-baseweb="select"] * , .stApp [data-testid="stDateInput"] * { color: #1b2333 !important; }
+[data-baseweb="popover"] *, [data-baseweb="calendar"] *, [data-baseweb="menu"] * { background: #f4f6fb !important; color: #1b2333 !important; }
+[data-baseweb="menu"] li:hover, [role="option"]:hover { background: #cfe2f5 !important; }
+.stApp button[kind="secondary"], .stApp .stDownloadButton button { background: #f4f6fb !important; color: #1b2333 !important; }
+.stApp button[kind="secondary"] *, .stApp .stDownloadButton button * { color: #1b2333 !important; }
+.stApp button[kind="primary"], .stApp button[kind="primary"] * { color: #fff !important; }
+.stApp [data-testid="stRadio"] [role="radio"] > div:first-child { background: #f4f6fb; border: 2px solid #1b2333; }
+.stApp [data-testid="stCheckbox"] span[data-baseweb="checkbox"] > span, .stApp [data-testid="stCheckbox"] [role="checkbox"] { background: #f4f6fb; }
+
+[data-testid="stHeader"], header[data-testid="stHeader"] { background: transparent !important; }
+[data-testid="stHeader"] * { color: #1b2333 !important; }
+.stApp [data-testid="stDateInput"] div, .stApp [data-testid="stDateInput"] input, .stApp [data-testid="stNumberInput"] div,
+.stApp [data-testid="stNumberInput"] input, .stApp [data-testid="stTextInput"] div, .stApp [data-testid="stSelectbox"] div[data-baseweb="select"] div { background-color: #f4f6fb !important; color: #1b2333 !important; }
+.stApp [data-testid="stNumberInput"] button { background: #cfe2f5 !important; }
+.stApp [data-testid="stFormSubmitButton"] button:not([kind="primaryFormSubmit"]), .stApp button[kind="secondaryFormSubmit"] { background: #f4f6fb !important; color: #1b2333 !important; }
+.stApp [data-testid="stFormSubmitButton"] button:not([kind="primaryFormSubmit"]) * { color: #1b2333 !important; }
+.stApp [data-testid="stRadio"] label > div:first-child, .stApp [data-testid="stRadio"] label [data-baseweb="radio"] > div:first-child { background-color: #f4f6fb !important; border: 2px solid #1b2333 !important; }
+.stApp [data-testid="stRadio"] [aria-checked="true"] > div:first-child, .stApp [data-testid="stRadio"] label:has(input:checked) > div:first-child { background-color: #c2255c !important; }
+.stApp [data-testid="stCheckbox"] label > span:first-child { background-color: #f4f6fb !important; border: 2px solid #1b2333 !important; }
+.stApp [data-testid="stAlert"], .stApp [data-testid="stAlert"] * { color: #1b2333 !important; }
+.rl-panel, .rl-panel * , .rl-count { color: #1b2333 !important; }
+.rl-badge, .rl-card .chip { color: inherit; }
+
 .rl-panel { display: flex; gap: 14px; align-items: center; padding: 12px 16px; margin: .4rem 0 .6rem; background: #fde68a;
   border: 3px solid #1b2333; box-shadow: 4px 4px 0 #1b2333; animation: pop .35s steps(4) both; }
 .rl-panel .big { width: 72px; height: 72px; }
@@ -320,4 +350,3 @@ def page_theme(page: str):
 .rl-card {{ border-color: {ac}; box-shadow: 3px 3px 0 {ac}; background: {tint}; }}
 [data-testid="stForm"] {{ border-color: {ac}; background: rgba(0,0,0,.025); }}
 </style>""", unsafe_allow_html=True)
-
